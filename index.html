@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JE Mechanical Toolkit</title>
+<link rel="stylesheet" href="style.css">
+<!-- Export libraries (loaded from CDN; need internet on first load) -->
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+<div id="app">
+  <aside id="side"></aside>
+  <main id="main"></main>
+</div>
+<button id="burger" aria-label="Menu">☰</button>
+<div id="toasts"></div>
+
+<!-- CORE (do not reorder) -->
+<script src="util.js"></script>
+<script src="storage.js"></script>
+<script src="docmodel.js"></script>
+<script src="editor.js"></script>
+<!-- DATA -->
+<script src="templates.js"></script>
+<!-- MODULES: to add a new tool, create mod-xxx.js that calls JE.register({...}) and add one line here -->
+<script src="mod-home.js"></script>
+<script src="mod-estimate.js"></script>
+<script src="mod-billverify.js"></script>
+<script src="amc-sample.js"></script>
+<script src="mod-damage.js"></script>
+<script src="mod-tender.js"></script>
+<script src="mod-workdone.js"></script>
+<script src="mod-design.js"></script>
+<script src="mod-draw2d.js"></script>
+<script src="mod-draw3d.js"></script>
+<script src="mod-saved.js"></script>
+<script src="mod-library.js"></script>
+<script src="mod-settings.js"></script>
+<script>JE.start();</script>
+</body>
+</html>
