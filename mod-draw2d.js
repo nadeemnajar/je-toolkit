@@ -37,18 +37,22 @@
     const mx = (ax + bx) / 2 - Math.sin(ang) * th * 0.45, my = (ay + by) / 2 + Math.cos(ang) * th * 0.45;
     return { lines: [[s.x1, s.y1, ax + nx * ex, ay + ny * ex], [s.x2, s.y2, bx + nx * ex, by + ny * ex], [ax, ay, bx, by]], tris: [tri(ax, ay, 1), tri(bx, by, -1)], text: { x: mx, y: my, ang, s: fmt(L), h: th } };
   }
-  function bounds(shapes, defH) {
+  const textCorners = (s) => { const w = s.s.length * s.h * 0.6, co = Math.cos(s.a || 0), si = Math.sin(s.a || 0); return [[0, 0], [w, 0], [w, s.h], [0, s.h]].map((p) => [s.x + p[0] * co - p[1] * si, s.y + p[0] * si + p[1] * co]); };
+  const pictures = {};
+  const picture = (src, onload) => { let p = pictures[src]; if (!p) { p = pictures[src] = new Image(); if (onload) p.onload = onload; p.src = src; } return p; };
+  function bounds(shapes, defH, u) {
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     const add = (x, y) => { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); };
+    if (u) { add(u.x, u.y); add(u.x + u.w, u.y + u.h); }
     shapes.forEach((s) => {
       if (s.t === 'line' || s.t === 'rect') { add(s.x1, s.y1); add(s.x2, s.y2); }
       else if (s.t === 'circle') { add(s.x - s.r, s.y - s.r); add(s.x + s.r, s.y + s.r); }
       else if (s.t === 'poly') s.pts.forEach((p) => add(p[0], p[1]));
-      else if (s.t === 'text') { add(s.x, s.y); add(s.x + s.s.length * s.h * 0.6, s.y + s.h); }
+      else if (s.t === 'text') textCorners(s).forEach((p) => add(p[0], p[1]));
       else if (s.t === 'dim') { const d = dimPrims(s, defH); d.lines.forEach((l) => { add(l[0], l[1]); add(l[2], l[3]); }); add(d.text.x, d.text.y); }
     });
     if (!isFinite(x1)) return { x1: 0, y1: 0, x2: 1000, y2: 700 };
-    const m = Math.max(x2 - x1, y2 - y1, 100) * 0.06;
+    const m = (Math.max(x2 - x1, y2 - y1) || 100) * 0.06;
     return { x1: x1 - m, y1: y1 - m, x2: x2 + m, y2: y2 + m };
   }
 
@@ -79,7 +83,7 @@
       else if (s.t === 'rect') { ctx.beginPath(); ctx.rect(X(Math.min(s.x1, s.x2)), Y(Math.max(s.y1, s.y2)), Math.abs(s.x2 - s.x1) * z, Math.abs(s.y2 - s.y1) * z); ctx.stroke(); }
       else if (s.t === 'circle') { ctx.beginPath(); ctx.arc(X(s.x), Y(s.y), Math.max(0.5, s.r * z), 0, Math.PI * 2); ctx.stroke(); }
       else if (s.t === 'poly') { ctx.beginPath(); s.pts.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])))); if (s.closed) ctx.closePath(); ctx.stroke(); }
-      else if (s.t === 'text') text(s.s, s.x, s.y, s.h, 0, false);
+      else if (s.t === 'text') text(s.s, s.x, s.y, s.h, s.a, false);
       else if (s.t === 'dim') {
         const d = dimPrims(s, defH); ctx.setLineDash([]); ctx.lineWidth = 1 * k;
         d.lines.forEach((l) => { ctx.beginPath(); ctx.moveTo(X(l[0]), Y(l[1])); ctx.lineTo(X(l[2]), Y(l[3])); ctx.stroke(); });
@@ -89,8 +93,9 @@
     }
   }
   function toSVG(S) {
-    const b = bounds(S.shapes, S.textSize), W = b.x2 - b.x1, H = b.y2 - b.y1, Y = (y) => -y;
-    const o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x1} ${-b.y2} ${W} ${H}" width="${Math.min(1600, W)}" style="background:#fff">`];
+    const u = S.underlay && S.underlay.print ? S.underlay : null, b = bounds(S.shapes, S.textSize, u), W = b.x2 - b.x1, H = b.y2 - b.y1, Y = (y) => -y;
+    const o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x1} ${-b.y2} ${W} ${H}" width="${W < 400 || W > 1600 ? 1600 : W}" style="background:#fff">`];
+    if (u) o.push(`<image x="${u.x}" y="${Y(u.y + u.h)}" width="${u.w}" height="${u.h}" opacity="${u.op}" preserveAspectRatio="none" href="${u.src}"/>`);
     const st = (s) => `stroke="${s.c || '#000'}" stroke-width="${(s.w || 1.5) * (W / 900)}" fill="none"${s.d === 'dash' ? ` stroke-dasharray="${W / 100} ${W / 160}"` : s.d === 'dashdot' ? ` stroke-dasharray="${W / 70} ${W / 200} ${W / 400} ${W / 200}"` : ''}`;
     const txt = (t, x, y, hh, ang, c, mid) => `<text x="${x}" y="${Y(y)}" font-size="${hh}" font-family="Arial" fill="${c}" ${mid ? 'text-anchor="middle"' : ''} transform="rotate(${-(ang || 0) * 180 / Math.PI} ${x} ${Y(y)})">${String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
     S.shapes.forEach((s) => {
@@ -98,7 +103,7 @@
       else if (s.t === 'rect') o.push(`<rect x="${Math.min(s.x1, s.x2)}" y="${Y(Math.max(s.y1, s.y2))}" width="${Math.abs(s.x2 - s.x1)}" height="${Math.abs(s.y2 - s.y1)}" ${st(s)}/>`);
       else if (s.t === 'circle') o.push(`<circle cx="${s.x}" cy="${Y(s.y)}" r="${s.r}" ${st(s)}/>`);
       else if (s.t === 'poly') o.push(`<${s.closed ? 'polygon' : 'polyline'} points="${s.pts.map((p) => p[0] + ',' + Y(p[1])).join(' ')}" ${st(s)}/>`);
-      else if (s.t === 'text') o.push(txt(s.s, s.x, s.y, s.h, 0, s.c || '#000'));
+      else if (s.t === 'text') o.push(txt(s.s, s.x, s.y, s.h, s.a, s.c || '#000'));
       else if (s.t === 'dim') { const d = dimPrims(s, S.textSize); d.lines.forEach((l) => o.push(`<line x1="${l[0]}" y1="${Y(l[1])}" x2="${l[2]}" y2="${Y(l[3])}" ${st({ c: s.c, w: 1 })}/>`)); d.tris.forEach((t) => o.push(`<polygon points="${t.map((p) => p[0] + ',' + Y(p[1])).join(' ')}" fill="${s.c || '#000'}"/>`)); o.push(txt(d.text.s, d.text.x, d.text.y, d.text.h, d.text.ang, s.c || '#000', true)); }
     });
     o.push('</svg>'); return o.join('\n');
@@ -112,19 +117,21 @@
       else if (s.t === 'rect') { line(s.x1, s.y1, s.x2, s.y1); line(s.x2, s.y1, s.x2, s.y2); line(s.x2, s.y2, s.x1, s.y2); line(s.x1, s.y2, s.x1, s.y1); }
       else if (s.t === 'circle') o.push(P(['0', 'CIRCLE', '8', '0', '10', s.x, '20', s.y, '30', 0, '40', s.r]));
       else if (s.t === 'poly') { const n = s.pts.length; for (let i = 0; i < (s.closed ? n : n - 1); i++) line(s.pts[i][0], s.pts[i][1], s.pts[(i + 1) % n][0], s.pts[(i + 1) % n][1]); }
-      else if (s.t === 'text') text(s.s, s.x, s.y, s.h, 0);
+      else if (s.t === 'text') text(s.s, s.x, s.y, s.h, s.a);
       else if (s.t === 'dim') { const d = dimPrims(s, S.textSize); d.lines.forEach((l) => line(l[0], l[1], l[2], l[3])); d.tris.forEach((t) => { line(t[0][0], t[0][1], t[1][0], t[1][1]); line(t[0][0], t[0][1], t[2][0], t[2][1]); }); text(d.text.s, d.text.x, d.text.y, d.text.h, d.text.ang); }
     });
     o.push('0', 'ENDSEC', '0', 'EOF'); return o.join('\n');
   }
   function sheetCanvas(S) {
-    const W = 2000, PAD = 40, TBH = 170, b = bounds(S.shapes, S.textSize), bw = b.x2 - b.x1, bh = b.y2 - b.y1;
+    const W = 2000, PAD = 40, TBH = 170, u = S.underlay && S.underlay.print ? S.underlay : null, b = bounds(S.shapes, S.textSize, u), bw = b.x2 - b.x1, bh = b.y2 - b.y1;
     let dW = W - 2 * PAD, dH = Math.round((dW * bh) / bw);
     if (dH > 1300) { dH = 1300; dW = Math.round((dH * bw) / bh); }
     const H = dH + 2 * PAD + TBH, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeRect(12, 12, W - 24, H - 24);
-    const z = dW / bw; drawScene(ctx, S.shapes, { ox: PAD + (W - 2 * PAD - dW) / 2 - b.x1 * z, oy: PAD + b.y2 * z, z }, { k: 1.6, defH: S.textSize });
+    const z = dW / bw, T = { ox: PAD + (W - 2 * PAD - dW) / 2 - b.x1 * z, oy: PAD + b.y2 * z, z };
+    if (u) { const im = picture(u.src); if (im.complete && im.width) { ctx.globalAlpha = u.op; ctx.drawImage(im, T.ox + u.x * z, T.oy - (u.y + u.h) * z, u.w * z, u.h * z); ctx.globalAlpha = 1; } }
+    drawScene(ctx, S.shapes, T, { k: 1.6, defH: S.textSize });
     const y0 = H - PAD - TBH + 25, tb = S.tb || {}, cw = (W - 2 * PAD) / 4;
     ctx.lineWidth = 2; ctx.strokeRect(PAD, y0, W - 2 * PAD, TBH - 25); ctx.beginPath(); ctx.moveTo(PAD, y0 + (TBH - 25) / 2); ctx.lineTo(W - PAD, y0 + (TBH - 25) / 2); for (let i = 1; i < 4; i++) { ctx.moveTo(PAD + i * cw, y0); ctx.lineTo(PAD + i * cw, y0 + TBH - 25); } ctx.stroke();
     const cells = [['PROJECT', tb.project], ['TITLE', tb.title], ['SCALE', tb.scale + (S.unit ? '   (units: ' + S.unit + ')' : '')], ['SHEET', tb.sheet], ['DRAWN BY', tb.drawn], ['CHECKED BY', tb.checked], ['DATE', JE.dmy(tb.date)], ['OFFICE', JE.settings.office.line2 || JE.settings.office.line1]];
@@ -133,6 +140,8 @@
   }
 
   /* ---------- the editor page ---------- */
+  const nice = (v) => { if (!(v > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return +((m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p).toPrecision(1); };
+
   function defaults() {
     return { shapes: [], view: { ox: 60, oy: 480, z: 0.2 }, grid: 500, unit: 'mm', snap: true, osnap: true, ortho: false, showGrid: true, textSize: 150, symSize: 400, color: '#000000', lw: 1.5, dash: 'solid',
       tb: { project: '', title: '', scale: 'NTS', sheet: '1 of 1', drawn: '', checked: '', date: JE.todayISO() } };
@@ -146,8 +155,10 @@
     S = Object.assign(defaults(), S); S.tb = Object.assign(defaults().tb, S.tb);
     let tool = 'select', pts = [], cur = { x: 0, y: 0 }, sel = null, drag = null, pan = null, symKey = 'valve', spaceDown = false;
     const undo = [], redo = [];
-    const push = () => { undo.push(JSON.stringify(S.shapes)); if (undo.length > 100) undo.shift(); redo.length = 0; };
-    let saveT; const changed = () => { clearTimeout(saveT); saveT = setTimeout(() => JE.store.setDraft('draw2d', { id, title, data: S, type: 'draw2d' }), 400); };
+    const push = () => { undo.push(JSON.stringify(S.shapes)); while (undo.length > 100 || (undo.length > 3 && undo.reduce((a, x) => a + x.length, 0) > 3e7)) undo.shift(); redo.length = 0; };
+    let saveT, warned = false; const changed = () => { clearTimeout(saveT); saveT = setTimeout(() => {
+      if (!JE.store.setDraft('draw2d', { id, title, data: S, type: 'draw2d' }) && !warned) { warned = true; JE.toast('Drawing is too large to auto-save in this browser. Export DXF before leaving this page.', 'err'); }
+    }, 400); };
 
     const cv = h('canvas'), wrap = h('div', { class: 'cadwrap' }, cv), status = h('div', { class: 'status' }, '');
     const ctx = cv.getContext('2d');
@@ -169,7 +180,7 @@
       if (s.t === 'rect') { const a = [[s.x1, s.y1, s.x2, s.y1], [s.x2, s.y1, s.x2, s.y2], [s.x2, s.y2, s.x1, s.y2], [s.x1, s.y2, s.x1, s.y1]]; return Math.min(...a.map((l) => dSeg(p.x, p.y, ...l))); }
       if (s.t === 'circle') return Math.abs(Math.hypot(p.x - s.x, p.y - s.y) - s.r);
       if (s.t === 'poly') { let m = 1e18; const n = s.pts.length; for (let i = 0; i < (s.closed ? n : n - 1); i++) m = Math.min(m, dSeg(p.x, p.y, s.pts[i][0], s.pts[i][1], s.pts[(i + 1) % n][0], s.pts[(i + 1) % n][1])); return m; }
-      if (s.t === 'text') { const w = s.s.length * s.h * 0.6; const dx = Math.max(s.x - p.x, 0, p.x - (s.x + w)), dy = Math.max(s.y - p.y, 0, p.y - (s.y + s.h)); return Math.hypot(dx, dy); }
+      if (s.t === 'text') { const w = s.s.length * s.h * 0.6, co = Math.cos(s.a || 0), si = Math.sin(s.a || 0), lx = (p.x - s.x) * co + (p.y - s.y) * si, ly = (p.y - s.y) * co - (p.x - s.x) * si; return Math.hypot(Math.max(-lx, 0, lx - w), Math.max(-ly, 0, ly - s.h)); }
       if (s.t === 'dim') { const d = dimPrims(s, S.textSize); return Math.min(...d.lines.map((l) => dSeg(p.x, p.y, ...l)), Math.hypot(p.x - d.text.x, p.y - d.text.y) * 0.6); }
       return 1e18;
     };
@@ -189,7 +200,8 @@
     };
     function redraw() {
       const w = cv.cssW, hh = cv.cssH; ctx.clearRect(0, 0, w, hh); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, hh);
-      const v = S.view;
+      const v = S.view, u = S.underlay;
+      if (u) { const im = picture(u.src, () => redraw()); if (im.complete && im.width) { const o = toS(u.x, u.y + u.h); ctx.globalAlpha = u.op; ctx.drawImage(im, o.x, o.y, u.w * v.z, u.h * v.z); ctx.globalAlpha = 1; } }
       if (S.showGrid && S.grid > 0) {
         let step = S.grid; while (step * v.z < 10) step *= 5;
         const a = toW(0, hh), b = toW(w, 0); ctx.lineWidth = 1; ctx.strokeStyle = '#e6e9ee'; ctx.beginPath();
@@ -199,11 +211,11 @@
       }
       drawScene(ctx, S.shapes, v, { sel, defH: S.textSize });
       drawScene(ctx, preview(), v, { ghost: true, defH: S.textSize });
-      if (['line', 'rect', 'circle', 'dim', 'sym', 'text'].includes(tool)) { const p = toS(cur.x, cur.y); ctx.strokeStyle = '#e67e22'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.stroke(); }
+      if (['line', 'rect', 'circle', 'dim', 'sym', 'text', 'calib'].includes(tool)) { const p = toS(cur.x, cur.y); ctx.strokeStyle = '#e67e22'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.stroke(); }
       let extra = ''; if (pts.length && cur) { const a = pts[pts.length - 1]; extra = `   |   length ${fmt(Math.hypot(cur.x - a.x, cur.y - a.y))} ${S.unit}`; }
       status.textContent = `x ${fmt(cur.x)}  y ${fmt(cur.y)} ${S.unit}${extra}   |   tool: ${tool}   |   ${hintFor()}`;
     }
-    const hintFor = () => ({ select: 'click to select, drag to move, Delete to remove', pan: 'drag to pan; wheel to zoom', line: 'click points; Esc / right-click ends', rect: 'click two corners', circle: 'click centre, then a point on the circle', text: 'click to place text', dim: 'click two points, then the dimension-line position', sym: 'click to place symbol', erase: 'click an item to delete' }[tool]);
+    const hintFor = () => ({ select: 'click to select, drag to move, Delete to remove', pan: 'drag to pan; wheel to zoom', line: 'click points; Esc / right-click ends', rect: 'click two corners', circle: 'click centre, then a point on the circle', text: 'click to place text', dim: 'click two points, then the dimension-line position', sym: 'click to place symbol', erase: 'click an item to delete', calib: 'click the two ends of a known length on the background' }[tool]);
 
     /* ---- pointer handling ---- */
     const pos = (e) => { const r = cv.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
@@ -216,6 +228,16 @@
       if (tool === 'erase') { const s = pick(raw); if (s) { push(); S.shapes.splice(S.shapes.indexOf(s), 1); changed(); } redraw(); return; }
       if (tool === 'text') { const t = prompt('Text:'); if (t) { push(); S.shapes.push({ t: 'text', x: p.x, y: p.y, s: t, h: S.textSize, c: S.color }); changed(); } redraw(); return; }
       if (tool === 'sym') { push(); SYMS[symKey][1](S.symSize).forEach((s) => { const c = JSON.parse(JSON.stringify(s)); move(c, p.x, p.y); Object.assign(c, { c: S.color, w: S.lw }); if (c.t === 'text') c.c = S.color; S.shapes.push(c); }); changed(); redraw(); return; }
+      if (tool === 'calib') {
+        pts.push(mkSnap(raw));
+        if (pts.length === 2) {
+          const u = S.underlay, a = pts[0], meas = Math.hypot(pts[1].x - a.x, pts[1].y - a.y);
+          const real = JE.num(prompt(`Real length between these two points (${S.unit}):`, ''));
+          if (u && meas > 0 && real > 0) { const k = real / meas; u.x = a.x + (u.x - a.x) * k; u.y = a.y + (u.y - a.y) * k; u.w *= k; u.h *= k; const ext = Math.max(u.w, u.h); S.textSize = nice(ext / 80); S.symSize = nice(ext / 30); S.grid = nice(ext / 40); setTool('line'); fit(); refreshInputs(); changed(); JE.toast('Background is now to scale. Trace over it.', 'ok'); }
+          pts = [];
+        }
+        redraw(); return;
+      }
       pts.push(p);
       const st = style();
       if (tool === 'line' && pts.length === 2) { push(); S.shapes.push({ t: 'line', x1: pts[0].x, y1: pts[0].y, x2: p.x, y2: p.y, ...st }); pts = [p]; changed(); }
@@ -234,7 +256,7 @@
     const up = () => { if (drag) changed(); drag = null; if (pan) changed(); pan = null; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); const { px, py } = pos(e), w0 = toW(px, py), f = e.deltaY < 0 ? 1.15 : 1 / 1.15; S.view.z = Math.max(0.0005, Math.min(50, S.view.z * f)); S.view.ox = px - w0.x * S.view.z; S.view.oy = py + w0.y * S.view.z; changed(); redraw(); }, { passive: false });
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); const { px, py } = pos(e), w0 = toW(px, py), f = e.deltaY < 0 ? 1.15 : 1 / 1.15; S.view.z = Math.max(1e-6, Math.min(1e6, S.view.z * f)); S.view.ox = px - w0.x * S.view.z; S.view.oy = py + w0.y * S.view.z; changed(); redraw(); }, { passive: false });
     JE._drawKey = (e) => {
       if (!cv.isConnected) return; if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName)) return;
       if (e.type === 'keydown') {
@@ -248,14 +270,16 @@
     window.addEventListener('keyup', (e) => { if (e.key === ' ') spaceDown = false; shiftDown = e.shiftKey; });
     const doUndo = () => { if (!undo.length) return; redo.push(JSON.stringify(S.shapes)); S.shapes = JSON.parse(undo.pop()); sel = null; changed(); redraw(); };
     const doRedo = () => { if (!redo.length) return; undo.push(JSON.stringify(S.shapes)); S.shapes = JSON.parse(redo.pop()); sel = null; changed(); redraw(); };
-    const fit = () => { const b = bounds(S.shapes, S.textSize), z = Math.min(cv.cssW / (b.x2 - b.x1), cv.cssH / (b.y2 - b.y1)); S.view.z = z; S.view.ox = -b.x1 * z + (cv.cssW - (b.x2 - b.x1) * z) / 2; S.view.oy = b.y2 * z + (cv.cssH - (b.y2 - b.y1) * z) / 2; changed(); redraw(); };
+    const fit = () => { const b = bounds(S.shapes, S.textSize, S.underlay), z = Math.min(cv.cssW / (b.x2 - b.x1), cv.cssH / (b.y2 - b.y1)); S.view.z = z; S.view.ox = -b.x1 * z + (cv.cssW - (b.x2 - b.x1) * z) / 2; S.view.oy = b.y2 * z + (cv.cssH - (b.y2 - b.y1) * z) / 2; changed(); redraw(); };
 
     /* ---- toolbar ---- */
     const toolBtns = {};
     const TOOLS = [['select', '↖ Select'], ['pan', '✋ Pan'], ['line', '╱ Line'], ['rect', '▭ Rect'], ['circle', '◯ Circle'], ['text', 'A Text'], ['dim', '↔ Dim'], ['sym', '⚙ Symbol'], ['erase', '✕ Erase']];
     const setTool = (t) => { tool = t; pts = []; Object.entries(toolBtns).forEach(([k, b]) => b.classList.toggle('on', k === t)); redraw(); };
     TOOLS.forEach(([k, l]) => { toolBtns[k] = h('button', { class: 'btn sm' + (k === tool ? ' on' : ''), onclick: () => setTool(k) }, l); });
-    const numIn = (key, w, min) => h('input', { type: 'number', value: S[key], min: min || 0, oninput: (e) => { S[key] = JE.num(e.target.value) || S[key]; changed(); redraw(); } });
+    const inputs = {};
+    const numIn = (key, w, min) => (inputs[key] = h('input', { type: 'number', step: 'any', value: S[key], min: min || 0, oninput: (e) => { S[key] = JE.num(e.target.value) || S[key]; changed(); redraw(); } }));
+    const refreshInputs = () => Object.entries(inputs).forEach(([k, i]) => (i.value = S[k]));
     const chk = (label, key) => h('label', null, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => { S[key] = e.target.checked; changed(); redraw(); } }), label);
     const applySel = (k, v) => { S[k === 'c' ? 'color' : k === 'w' ? 'lw' : 'dash'] = v; if (sel) { sel[k] = v; changed(); } redraw(); };
     const colorIn = h('input', { type: 'color', value: S.color, oninput: (e) => applySel('c', e.target.value) });
@@ -264,9 +288,60 @@
     const symSel = JE.ui.select(Object.entries(SYMS).map(([k, v]) => [k, v[0]]), symKey, (v) => { symKey = v; setTool('sym'); });
     const tools1 = h('div', { class: 'tools' }, Object.values(toolBtns), h('span', { class: 'sep' }), h('button', { class: 'btn sm', onclick: doUndo }, '↶ Undo'), h('button', { class: 'btn sm', onclick: doRedo }, '↷ Redo'), h('button', { class: 'btn sm', onclick: fit }, '⛶ Fit'),
       h('button', { class: 'btn sm danger', onclick: () => { if (confirm('Delete everything on this drawing?')) { push(); S.shapes = []; sel = null; changed(); redraw(); } } }, 'Clear'));
-    const tools2 = h('div', { class: 'tools' }, colorIn, lwSel, dashSel, h('span', { class: 'sep' }), h('label', null, 'Grid', numIn('grid', 60, 1)), chk('Show', 'showGrid'), chk('Snap grid', 'snap'), chk('Snap points', 'osnap'), chk('Ortho (Shift)', 'ortho'),
-      h('span', { class: 'sep' }), h('label', null, 'Text ht', numIn('textSize', 60, 1)), h('label', null, 'Symbol', symSel), h('label', null, 'size', numIn('symSize', 60, 1)),
-      h('label', null, 'Unit', h('input', { type: 'text', value: S.unit, style: { width: '50px' }, oninput: (e) => { S.unit = e.target.value; changed(); redraw(); } })));
+    const tools2 = h('div', { class: 'tools' }, colorIn, lwSel, dashSel, h('span', { class: 'sep' }), h('label', null, 'Grid', numIn('grid', 60, 0)), chk('Show', 'showGrid'), chk('Snap grid', 'snap'), chk('Snap points', 'osnap'), chk('Ortho (Shift)', 'ortho'),
+      h('span', { class: 'sep' }), h('label', null, 'Text ht', numIn('textSize', 60, 0)), h('label', null, 'Symbol', symSel), h('label', null, 'size', numIn('symSize', 60, 0)),
+      h('label', null, 'Unit', inputs.unit = h('input', { type: 'text', value: S.unit, style: { width: '50px' }, oninput: (e) => { S.unit = e.target.value; changed(); redraw(); } })));
+    /* ---- import existing drawings ---- */
+    let mode = 'add';
+    const guardImp = (fn) => async () => { try { await fn(); } catch (e) { console.error(e); JE.toast(e.message || String(e), 'err'); } };
+    const afterImport = () => { changed(); refreshInputs(); redrawUnder(); fit(); };
+    async function importFile(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (ext === 'dwg') throw new Error('DWG cannot be read in a browser. In AutoCAD use “Save As → DXF”, or convert with the free ODA File Converter.');
+      if (['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'pdf'].includes(ext)) {
+        const img = ext === 'pdf' ? await JE.imp.pdf(file) : await JE.imp.image(file);
+        if (!img) return;
+        const w = (cv.cssW * 0.8) / S.view.z, hh = (w * img.ph) / img.pw, c = toW(cv.cssW / 2, cv.cssH / 2);
+        S.underlay = { src: img.src, x: c.x - w / 2, y: c.y - hh / 2, w, h: hh, op: 0.6, print: true };
+        afterImport(); setTool('calib');
+        return JE.toast('Background added. Now click both ends of a known length to set the scale.', 'ok');
+      }
+      let r;
+      if (ext === 'dxf') r = JE.imp.dxf(await JE.imp.readText(file));
+      else if (ext === 'svg') r = JE.imp.svg(await JE.imp.readText(file));
+      else if (ext === 'json') { const j = JSON.parse(await file.text()), d = j.data || j; if (!Array.isArray(d.shapes)) throw new Error('This JSON file is not a saved 2D drawing.'); push(); if (mode === 'replace') Object.assign(S, defaults(), d); else S.shapes.push(...d.shapes); afterImport(); return JE.toast('Drawing imported', 'ok'); }
+      else throw new Error('Choose a DXF, SVG, image, PDF or saved JSON file.');
+      if (!r.prims.length) throw new Error('Nothing drawable was found in this file.' + JE.imp.report(r));
+      push();
+      const fresh = mode === 'replace' || !S.shapes.length;
+      if (fresh && r.unit) S.unit = r.unit;
+      const factor = !fresh && JE.imp.METRES[r.unit] && JE.imp.METRES[S.unit] ? JE.imp.METRES[r.unit] / JE.imp.METRES[S.unit] : 1;
+      const shapes = JE.imp.toShapes(r.prims, factor);
+      if (mode === 'replace') { S.shapes = []; delete S.underlay; }
+      S.shapes = S.shapes.concat(shapes);
+      sel = null; pts = [];
+      if (fresh) {
+        const b = bounds(S.shapes, 0), ex = Math.max(b.x2 - b.x1, b.y2 - b.y1), th = shapes.filter((s) => s.t === 'text').map((s) => s.h).sort((a, c) => a - c);
+        S.textSize = th.length ? th[th.length >> 1] : nice(ex / 80); S.symSize = nice(ex / 30); S.grid = nice(ex / 40);
+      }
+      afterImport(); setTool('select');
+      JE.toast(`Imported ${shapes.length} items.` + (ext === 'svg' || !r.unit ? ` The file states no unit; treated as ${S.unit}.` : '') + JE.imp.report(r), 'ok');
+    }
+    const fileIn = h('input', { type: 'file', accept: '.dxf,.svg,.pdf,.png,.jpg,.jpeg,.webp,.bmp,.gif,.json,.dwg', style: { display: 'none' }, onchange: guardImp(async () => { const f = fileIn.files[0]; fileIn.value = ''; if (f) await importFile(f); }) });
+    const underBox = h('span', { class: 'tools', style: { margin: 0 } });
+    const redrawUnder = () => {
+      underBox.replaceChildren();
+      const u = S.underlay; if (!u) return;
+      underBox.append(h('span', { class: 'sep' }), h('button', { class: 'btn sm', onclick: () => setTool('calib') }, '📏 Set scale'),
+        h('label', null, 'Background', h('input', { type: 'range', min: 0.1, max: 1, step: 0.05, value: u.op, oninput: (e) => { u.op = +e.target.value; changed(); redraw(); } })),
+        h('label', null, h('input', { type: 'checkbox', checked: u.print, onchange: (e) => { u.print = e.target.checked; changed(); } }), 'Print it'),
+        h('button', { class: 'btn sm danger', onclick: () => { if (confirm('Remove the background picture?')) { delete S.underlay; if (tool === 'calib') setTool('select'); changed(); redrawUnder(); redraw(); } } }, 'Remove'));
+    };
+    const impRow = h('div', { class: 'tools' }, h('button', { class: 'btn sm pri', onclick: () => fileIn.click() }, '⬆ Import drawing'), fileIn,
+      JE.ui.select([['add', 'Add to this drawing'], ['replace', 'Replace this drawing']], mode, (v) => { mode = v; }),
+      h('span', { class: 'status' }, 'DXF · SVG · PDF / photo (trace over)'), underBox);
+    redrawUnder();
+
     const tbIn = (k, l, type) => JE.ui.field(l, h('input', { type: type || 'text', value: S.tb[k] || '', oninput: (e) => { S.tb[k] = e.target.value; changed(); } }));
     const tbCard = h('details', { class: 'card' }, h('summary', null, 'Title block (printed on exports)'), h('div', { class: 'row3' }, tbIn('project', 'Project'), tbIn('title', 'Drawing title'), tbIn('scale', 'Scale (note)')), h('div', { class: 'row3' }, tbIn('drawn', 'Drawn by'), tbIn('checked', 'Checked by'), tbIn('date', 'Date', 'date')), tbIn('sheet', 'Sheet'));
 
@@ -277,7 +352,10 @@
         ['⬇ Word', async () => JE.download(await JE.doc.docx(sheetDoc()), name() + '.docx')], ['⬇ PDF', () => JE.doc.pdf(sheetDoc(), name() + '.pdf')]] });
     const sheetDoc = () => ({ blocks: [...JE.officeHeader(), { t: 'sp', n: 0.4 }, JE.imgBlock(sheetCanvas(S))] });
 
-    el.append(h('h1', null, '2D Drawing / Sketch'), h('p', { class: 'sub' }, 'Draft layouts, pipe / duct routing and sketches to scale. Snap to grid or endpoints; dimensions measure automatically. Export DXF to continue in AutoCAD / LibreCAD.'), bar, tools1, tools2, wrap, status, tbCard);
+    const projRow = h('div', { class: 'tools' }, h('label', null, 'Project', JE.ui.select([['', '— fill title block from a project —'], ...JE.projects.list().map((p) => [p.id, JE.projects.label(p)])], '', (v) => {
+      const p = JE.projects.get(v); if (!p) return; S.tb.project = p.name; [...tbCard.querySelectorAll('input')][0].value = p.name; tbCard.open = true; changed(); })));
+
+    el.append(h('h1', null, '2D Drawing / Sketch'), h('p', { class: 'sub' }, 'Draft layouts, pipe / duct routing and sketches to scale. Snap to grid or endpoints; dimensions measure automatically. Export DXF to continue in AutoCAD / LibreCAD.'), ...(JE.projects.list().length ? [projRow] : []), bar, impRow, tools1, tools2, wrap, status, tbCard);
     size(); setTool('select'); if (!rec && !S.shapes.length) { /* keep default view */ } else if (S.shapes.length && !(rec || JE.store.getDraft('draw2d'))) fit(); redraw();
     window.addEventListener('resize', () => { if (cv.isConnected) { size(); redraw(); } });
   }

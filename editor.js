@@ -148,11 +148,11 @@
       btn('🖨 Print', '', () => window.print()),
       btn('＋ New', 'danger', () => { if (confirm('Start a new blank one? (Unsaved changes on this screen will be lost.)')) { JE.store.clearDraft(draftKey); JE.editor(el, cfg, null); } }));
 
-    el.append(
+    el.append(...[
       cfg.back ? h('a', { class: 'backlink', onclick: cfg.back }, '← Back') : null,
       h('h1', null, cfg.title), cfg.sub ? h('p', { class: 'sub' }, cfg.sub) : null,
       restored ? h('div', { class: 'msg' }, 'Restored your last unsaved draft. Use “＋ New” for a blank form.') : null,
-      bar, h('div', { class: 'split' }, formEl, previewEl));
+      bar, h('div', { class: 'split' }, formEl, previewEl)].filter(Boolean));
     cfg.form(formEl, state, update, rebuild);
     refresh();
   };

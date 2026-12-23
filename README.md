@@ -9,7 +9,6 @@ Static web app (no build step). Open `index.html` locally, or host free on GitHu
 
 ## Modules
 - Estimates (HVAC, VRF, lifts, sprinkler, hydrant, new, repair, maintenance, AMC, CMC) - templates in `templates.js`
-- Damage Report & Estimate (`mod-damage.js`) - one record / one file: page 1 Damage Report, page 2 its Estimate (Word / PDF / Print give both together). Heading and name are generic; AMC lists are an optional helper only. The `{t:'pb'}` page-break block was added to `docmodel.js`.
 - Bill Verification, Work Done Estimate - match office samples; "Load sample" buttons
 - Design Tools - tools array in `mod-design.js`
 - Saved Work, Rate Library, Settings
@@ -28,3 +27,17 @@ Calculators are preliminary aids: verify tables/values against current IS / NBC 
 
 ## Tender documents
 `tender-app.html` is the stand-alone tender generator, embedded by `mod-tender.js` in an iframe. A small bridge script at the end of that file lets the toolkit save / restore all fields (type of work, parameters, clauses, schedule rows, logo). Update the generator by replacing the file and keeping the bridge `<script>` block before `</body>`.
+
+## Projects
+`mod-projects.js`: register of works with allotment no. / date, firm and record numbers. "Fill form" in Estimate, Work Done, Bill Verification and Damage Report pulls from it. "Sync with GitHub" merges it across computers (`projects/projects.json`); CSV import / export.
+
+Bill Verification has tick-box lines for amount verified (previous / including present), dates of start and completion, and CC-wise bills with amounts released; “Save this CC to project” carries them to the next bill.
+
+## Work Done Estimate – GST
+Add on top, inclusive, or none; CGST+SGST or IGST. Each deduction is applied before GST (discount) or after GST (TDS, penalty).
+
+## Importing drawings (`import.js`)
+- 2D: DXF (ASCII), SVG, PDF / photo as a background (set scale, then trace), saved drawing JSON.
+- 3D: STL, OBJ, DXF (flat plans can be raised into walls), or the current 2D drawing.
+- Not supported: DWG, SKP, STEP, IFC (export to a format above). DXF hatches are skipped.
+- Very large drawings may exceed browser storage; keep the original file.

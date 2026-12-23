@@ -1,7 +1,7 @@
 /* mod-saved.js – browse / reopen / delete saved work (this device + GitHub) */
 (function () {
   const JE = window.JE, h = JE.h;
-  const LABEL = { estimate: 'Estimate', billverify: 'Bill Verification', workdone: 'Work Done Estimate', design: 'Design calculation', damage: 'Damage Report + Estimate', tender: 'Tender document', draw2d: '2D drawing', draw3d: '3D model' };
+  const LABEL = { estimate: 'Estimate', billverify: 'Bill Verification', workdone: 'Work Done Estimate', design: 'Design calculation', damage: 'Damage Report', tender: 'Tender document', draw2d: '2D drawing', draw3d: '3D model' };
 
   JE.register({
     id: 'saved', title: 'Saved Work', icon: '📂', group: 'Data', desc: 'Open, delete or sync saved items.',

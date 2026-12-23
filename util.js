@@ -1,7 +1,7 @@
 /* util.js – tiny helpers shared by every module */
 (function () {
   const JE = (window.JE = window.JE || {});
-  JE.version = '1.0.0';
+  JE.version = '1.3.0';
   JE.schema = 1;           // bump when saved-data structure changes, then add a migration in JE.migrations
   JE.modules = [];
   JE.migrations = {};      // e.g. JE.migrations[1] = function(rec){ ...return rec upgraded to schema 2 }

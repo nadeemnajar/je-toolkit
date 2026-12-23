@@ -6,7 +6,7 @@
 
   function defaults() {
     return {
-      category: 'hvac', name: '', location: '', refNo: '', date: JE.todayISO(), purpose: '',
+      category: 'hvac', allotNo: '', allotDate: '', name: '', location: '', refNo: '', date: JE.todayISO(), purpose: '',
       items: [{ desc: '', unit: '', qty: '', rate: '' }],
       charges: [{ label: 'GST', pct: '18' }],
       terms: '', roundOff: true, showHeader: true
@@ -34,6 +34,7 @@
     b.push({ t: 'h', text: 'ESTIMATE', size: 14, underline: true }, { t: 'sp', n: 0.5 });
     b.push({ t: 'p', text: 'Name of Work: ' + (s.name || '______________________________'), bold: true });
     if (s.location) b.push({ t: 'p', text: 'Location: ' + s.location });
+    if (s.allotNo) b.push({ t: 'p', text: 'Allotment / Order No.: ' + s.allotNo + (s.allotDate ? '   Dated: ' + JE.dmy(s.allotDate) : '') });
     b.push({ t: 'lr', left: s.refNo ? 'Ref No: ' + s.refNo : 'Ref No: ____________', right: 'Dated: ' + JE.dmy(s.date) });
     if (s.purpose) b.push({ t: 'p', text: s.purpose, align: 'justify' });
     b.push({ t: 'table', head: ['S.No', 'Description of Item', 'Unit', 'Qty', 'Rate (₹)', 'Amount (₹)'], widths: [5, 47, 8, 8, 14, 16], align: ['c', 'l', 'c', 'r', 'r', 'r'], rows });
@@ -64,12 +65,14 @@
     const upd = () => { showTotal(); update(); };
     showTotal();
     el.append(
+      JE.projects.picker('estimate', s, rebuild),
       h('div', { class: 'card' },
         f.sel('Type of work', 'category', catOpts),
         h('button', { class: 'btn sm', onclick: loadTpl }, '⤓ Load template items & terms for this type'),
         h('div', { class: 'hint', style: { margin: '4px 0 8px', color: '#6b7686', fontSize: '12px' } }, 'Template gives item wording only – you enter quantities and rates (from SOR / GeM / market).'),
         f.area('Name of work', 'name', { rows: 2 }),
         h('div', { class: 'row2' }, f.text('Location / Building', 'location'), f.text('Ref / File No.', 'refNo')),
+        h('div', { class: 'row2' }, f.text('Allotment / order No. (if any)', 'allotNo'), f.date('Allotment date', 'allotDate')),
         h('div', { class: 'row2' }, f.date('Date', 'date'), f.chk('Print office header', 'showHeader')),
         f.area('Introductory note (optional)', 'purpose', { rows: 2 })),
       h('div', { class: 'card' }, h('b', null, 'Items'), dl,
@@ -90,6 +93,12 @@
       total,
       h('div', { class: 'card' }, f.area('Terms & conditions (one per line)', 'terms', { rows: 5 })));
   }
+
+  JE.projects.link('estimate', {
+    title: 'Estimate', defaults,
+    apply: (s, p) => JE.projects.put(s, { name: p.name, location: p.location, allotNo: p.allotNo, allotDate: p.allotDate }),
+    extract: (s) => ({ name: s.name, location: s.location, allotNo: s.allotNo, allotDate: s.allotDate })
+  });
 
   JE.register({
     id: 'estimate', title: 'Estimates', icon: '📐', group: 'Documents',

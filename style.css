@@ -79,8 +79,6 @@ table.list th{background:#f0f3f8;font-size:12px;color:var(--mut)}
 .paper table.p-t th,.paper table.p-t td{border:1px solid #000;padding:3px 5px;vertical-align:top;white-space:pre-wrap}
 .paper table.p-t th{background:#e6e6e6;text-align:center}
 .paper table.p-t td.sec{background:#f2f2f2;font-weight:bold}
-.paper .p-pb{border-top:2px dashed #9aa5b5;margin:12mm -18mm 12mm;height:0;position:relative}
-.paper .p-pb::after{content:'page break';position:absolute;right:6px;top:-9px;background:#fff;color:#9aa5b5;font:10px sans-serif;padding:0 4px}
 .paper .p-sig{display:flex;justify-content:space-between;margin-top:38px;font-weight:bold}
 @media (max-width:1000px){.split{grid-template-columns:1fr}.preview{position:static;max-height:none}}
 @media (max-width:760px){
@@ -97,10 +95,11 @@ table.list th{background:#f0f3f8;font-size:12px;color:var(--mut)}
   #main{padding:0}.split{display:block}
   .preview{background:none;padding:0;max-height:none;overflow:visible;position:static}
   .paper{box-shadow:none;margin:0;width:auto;min-height:0;padding:0}
-  .paper .p-pb{border:0;margin:0;break-after:page;page-break-after:always}
-  .paper .p-pb::after{display:none}
   @page{size:A4;margin:18mm}
 }
+.projpick .bar{margin:6px 0 0}
+.projpick select{flex:1;min-width:200px;max-width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+.useins{display:flex;flex-wrap:wrap;gap:4px}
 /* ---- drawing ---- */
 .tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
 .tools .btn.on{background:var(--pri);border-color:var(--pri);color:#fff}

@@ -47,7 +47,7 @@
       jset('je.idx', jget('je.idx', []).filter((m) => m.id !== id));
     },
     getDraft(key) { return jget('je.draft.' + key, null); },
-    setDraft(key, d) { try { jset('je.draft.' + key, d); } catch (e) { /* quota */ } },
+    setDraft(key, d) { try { jset('je.draft.' + key, d); return true; } catch (e) { return false; /* quota */ } },
     clearDraft(key) { LS.removeItem('je.draft.' + key); },
     json(key, d) { return jget(key, d); },
     setJson(key, v) { jset(key, v); },
@@ -102,6 +102,13 @@
     async getFile(path) {
       const f = await this.api(path);
       if (!f) return null;
+      if (!f.content && f.size) { // over 1 MB the contents API sends no body: ask for the raw file
+        const g = this.cfg();
+        const url = `https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}/contents/` + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(g.branch || 'main');
+        const res = await fetch(url, { headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github.raw+json' } });
+        if (!res.ok) throw new Error('GitHub ' + res.status + ' while downloading ' + path);
+        return { sha: f.sha, text: await res.text() };
+      }
       return { sha: f.sha, text: unb64(f.content || '') };
     },
     async readIndex() {
