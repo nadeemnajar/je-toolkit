@@ -148,12 +148,13 @@
 
     el.append(
       JE.projects.picker('billverify', s, rebuild),
+      workdonePicker(s, rebuild),
       h('div', { class: 'card' },
         h('button', { class: 'btn sm', onclick: () => { if (confirm('Fill the form with the sample values?')) { Object.assign(s, sample()); rebuild(); } } }, 'Load sample'),
         h('div', { class: 'row2' }, f2.text('Invoice No.', 'invoiceNo'), f2.date('Invoice date', 'invoiceDate')),
         f2.num('Invoice amount (₹)', 'amount', { hint: 'Words are generated automatically in the Indian system (Lakh / Crore).' }),
         f2.area('On account of (work / supply)', 'work', { rows: 2 }),
-        h('div', { class: 'row3' }, f2.sel('Order type', 'orderType', ['Allotment Order / GeM Contract', 'Allotment Order', 'GeM Contract', 'Supply Order', 'Work Order', 'Purchase Order']),
+        h('div', { class: 'row3' }, f2.sel('Order type', 'orderType', [...new Set(['Allotment Order / GeM Contract', 'Allotment Order', 'GeM Contract', 'Supply Order', 'Work Order', 'Purchase Order', s.orderType].filter(Boolean))]),
           f2.text('Order / Contract No.', 'orderNo'), f2.date('Order date', 'orderDate')),
         h('div', { class: 'row2' }, f2.text('Firm name (after M/S)', 'firm'), f2.text('Place', 'place'))),
       running,
@@ -169,7 +170,57 @@
         f2.chk('Print office header on top', 'showHeader')));
   }
 
-  JE.projects.link('billverify', {
+  /* ---------- from a Work Done Estimate ---------- */
+  function applyWorkdone(s, wd) {
+    const w = Object.assign(JE.workdone.defaults(), wd), c = JE.workdone.calc(w);
+    const p = JE.projects.get(w.projectId);
+    if (p) { billProject.apply(s, p); s.projectId = p.id; }
+    else if (s.projectId) { Object.assign(s, { projectId: '', ccFrom: '', cc: [], ccOn: false, ccNo: '', ccReleased: '', prevAmt: '', inclAmt: '' }); }
+    const clean = (v) => String(v || '').trim().replace(/\.+$/, '');
+    Object.assign(s, {
+      invoiceNo: w.billNo, invoiceDate: w.date, amount: c.rows.length ? String(c.rounded) : '',
+      work: clean(w.purpose) || clean(String(w.subject).replace(/^\s*work\s*done\s*estimate\s*(on account of)?\s*/i, '')),
+      /* basic + GST cross-check only holds when nothing is deducted after GST */
+      basic: c.rate && !c.after.length ? String(c.taxable) : '', gst: c.rate ? String(c.rate) : s.gst
+    });
+    const agency = String(w.agency || '').trim().replace(/^M\/?s\.?\s+/i, '');
+    if (!p) Object.assign(s, { firm: agency, place: '', orderNo: '', orderDate: '' });
+    /* "<type> No. <number> Dated dd-mm-yyyy" */
+    const ref = String(w.orderRef || '').trim();
+    const m = /^(.*?)\s*\bNo\b\.?\s*:?\s*(.+?)(?:\s+Dated:?\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}))?\.?$/i.exec(ref);
+    if (m) Object.assign(s, { orderType: m[1].trim() || s.orderType, orderNo: m[2], orderDate: m[3] ? `${m[5]}-${m[4].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '' });
+    else if (ref) s.orderNo = ref;
+    return c;
+  }
+  const notice = (c) => JE.toast(c.after.length
+    ? 'Filled. The amount is the net after TDS / penalty / recoveries: change it if the invoice figure is different.'
+    : 'Filled from the Work Done Estimate. Check the invoice number and add M-Book / Job Register entries.', c.after.length ? 'err' : 'ok');
+
+  JE.billFromWorkdone = function (wd) {
+    const d = JE.store.getDraft('billverify');
+    if (d && d.data && !confirm('This replaces the unsaved draft in “Bill Verification”. Continue? (Use “Save here” there first if you need it.)')) return;
+    const data = defaults(), c = applyWorkdone(data, wd), id = JE.uid();
+    JE.go('billverify', { id, type: 'billverify', title: '', schema: JE.schema, data });
+    JE.store.setDraft('billverify', { id, title: '', data, type: 'billverify' });
+    notice(c);
+  };
+
+  /* pick a saved (or the unsaved, current) Work Done Estimate from inside Bill Verification */
+  function workdonePicker(s, rebuild) {
+    const draft = JE.store.getDraft('workdone');
+    const list = JE.store.list().filter((m) => m.type === 'workdone').map((m) => [m.id, m.title]);
+    if (draft && draft.data) list.unshift(['draft', 'Current unsaved Work Done Estimate' + (draft.data.billNo ? ' (Bill ' + draft.data.billNo + ')' : '')]);
+    let chosen = list.length ? list[0][0] : '';
+    const sel = JE.ui.select(list.length ? list : [['', '— no Work Done Estimate on this device yet —']], chosen, (v) => { chosen = v; });
+    return h('div', { class: 'card projpick' }, h('b', null, '🧾 From Work Done Estimate'),
+      h('div', { class: 'bar' }, sel, h('button', { class: 'btn sm pri', onclick: () => {
+        const rec = chosen === 'draft' ? draft : JE.store.get(chosen);
+        if (!rec) return JE.toast('Make or save a Work Done Estimate first', 'err');
+        const c = applyWorkdone(s, rec.data); rebuild(); notice(c);
+      } }, 'Convert')));
+  }
+
+  const billProject = {
     title: 'Bill Verification', defaults,
     apply: (s, p) => {
       if (p.ccs && p.ccs.length) {
@@ -185,7 +236,8 @@
       mbook: p.mbook, mbookPages: p.mbookPages, jobReg: p.jobReg, jobRegPages: p.jobRegPages });
     },
     extract: (s) => ({ name: s.work, orderType: s.orderType, allotNo: s.orderNo, allotDate: s.orderDate, firm: s.firm, place: s.place, mbook: s.mbook, mbookPages: s.mbookPages, jobReg: s.jobReg, jobRegPages: s.jobRegPages })
-  });
+  };
+  JE.projects.link('billverify', billProject);
 
   JE.register({
     id: 'billverify', title: 'Bill Verification', icon: '✅', group: 'Documents',

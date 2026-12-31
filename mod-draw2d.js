@@ -1,5 +1,5 @@
 /* mod-draw2d.js – 2D sketch / drafting editor (lines, rectangles, circles, text, dimensions, mechanical symbols)
-   Exports: PNG sheet with title block, SVG, DXF (opens in AutoCAD / LibreCAD), Word, PDF. Saves to device / GitHub. */
+   Exports: PNG / Word / PDF as an A4 landscape sheet with title block; SVG and DXF (opens in AutoCAD / LibreCAD). Saves to device / GitHub. */
 (function () {
   const JE = window.JE, h = JE.h;
 
@@ -68,6 +68,46 @@
     tank: ['Tank (plan)', (k) => [{ t: 'circle', x: 0, y: 0, r: 2 * k }, { t: 'text', x: -0.9 * k, y: -0.2 * k, s: 'TANK', h: 0.5 * k }]]
   };
 
+  /* ---- medical oxygen (PSA / manifold) plant symbols – schematic, not equipment dimensions ---- */
+  (function () {
+    const L = (k, x1, y1, x2, y2) => ({ t: 'line', x1: x1 * k, y1: y1 * k, x2: x2 * k, y2: y2 * k });
+    const R = (k, x1, y1, x2, y2) => ({ t: 'rect', x1: x1 * k, y1: y1 * k, x2: x2 * k, y2: y2 * k });
+    const C = (k, x, y, r) => ({ t: 'circle', x: x * k, y: y * k, r: r * k });
+    const P = (k, pts, closed) => ({ t: 'poly', closed: !!closed, pts: pts.map((p) => [p[0] * k, p[1] * k]) });
+    const T = (k, s, x, y, hh) => ({ t: 'text', x: (x - s.length * hh * 0.31) * k, y: y * k, s, h: hh * k }); // centred on x
+    /* vertical pressure vessel with dished ends */
+    const vessel = (k, x, w, hh) => [P(k, [[x - w, -hh], [x - w, hh], [x - w * 0.6, hh + w * 0.45], [x, hh + w * 0.6], [x + w * 0.6, hh + w * 0.45], [x + w, hh], [x + w, -hh], [x + w * 0.6, -hh - w * 0.45], [x, -hh - w * 0.6], [x - w * 0.6, -hh - w * 0.45]], true)];
+    const cylinder = (k, x) => [R(k, x - 0.3, -1.2, x + 0.3, 0.6), P(k, [[x - 0.3, 0.6], [x - 0.15, 0.85], [x + 0.15, 0.85], [x + 0.3, 0.6]]), R(k, x - 0.1, 0.85, x + 0.1, 1.05)];
+    const inline = (k, a) => [L(k, -1.4, 0, -a, 0), L(k, a, 0, 1.4, 0)];
+    const add = (key, name, fn) => { SYMS['o2_' + key] = ['O2: ' + name, fn]; };
+
+    add('comp', 'Air compressor', (k) => [R(k, -2, -1.2, 2, 1.2), C(k, 0, 0, 0.9), L(k, -0.75, 0.5, 0.85, 0.3), L(k, -0.75, -0.5, 0.85, -0.3), T(k, 'COMPRESSOR', 0, -1.75, 0.4)]);
+    add('airrec', 'Air receiver', (k) => [...vessel(k, 0, 0.8, 1.4), T(k, 'AIR', 0, 0.1, 0.4), T(k, 'RECEIVER', 0, -0.5, 0.25)]);
+    add('dryer', 'Refrigerated air dryer', (k) => [R(k, -1.5, -1, 1.5, 1), L(k, -1.5, -1, 1.5, 1), T(k, 'DRYER', 0, -1.55, 0.4)]);
+    add('filter', 'Air filter (pre / fine / carbon)', (k) => [P(k, [[0, 0.8], [0.8, 0], [0, -0.8], [-0.8, 0]], true), L(k, 0, 0.8, 0, -0.8), ...inline(k, 0.8), T(k, 'F', 0.35, -0.2, 0.4)]);
+    add('psa', 'PSA oxygen generator (twin towers)', (k) => [...vessel(k, -1, 0.7, 1.4), ...vessel(k, 1, 0.7, 1.4), L(k, -1, 1.82, -1, 2.3), L(k, 1, 1.82, 1, 2.3), L(k, -1, 2.3, 1, 2.3), L(k, -1, -1.82, -1, -2.3), L(k, 1, -1.82, 1, -2.3), L(k, -1, -2.3, 1, -2.3), T(k, 'A', -1, -0.2, 0.5), T(k, 'B', 1, -0.2, 0.5), T(k, 'PSA O2 GENERATOR', 0, -2.9, 0.4)]);
+    add('rec', 'Oxygen receiver', (k) => [...vessel(k, 0, 0.8, 1.4), T(k, 'O2', 0, 0.1, 0.45), T(k, 'RECEIVER', 0, -0.5, 0.25)]);
+    add('booster', 'Oxygen booster compressor', (k) => [C(k, 0, 0, 1), P(k, [[-0.5, 0.6], [0.7, 0], [-0.5, -0.6]], true), ...inline(k, 1), T(k, 'BOOSTER', 0, -1.6, 0.4)]);
+    add('cyl', 'Oxygen cylinder', (k) => [...cylinder(k, 0), T(k, 'O2', 0, -0.5, 0.3)]);
+    add('manifold', 'Cylinder manifold (2 x 5)', (k) => {
+      const o = [L(k, -5, 1.4, 5, 1.4), R(k, -0.5, 1.15, 0.5, 1.65), L(k, 0, 1.65, 0, 2.2)];
+      [-4.6, -3.7, -2.8, -1.9, -1, 1, 1.9, 2.8, 3.7, 4.6].forEach((x) => o.push(...cylinder(k, x), L(k, x, 1.05, x, 1.4)));
+      return [...o, T(k, 'BANK A', -2.8, -1.9, 0.45), T(k, 'BANK B', 2.8, -1.9, 0.45)];
+    });
+    add('lmo', 'Liquid oxygen (LMO) tank', (k) => [...vessel(k, 0, 1.2, 2), L(k, -0.9, -2.45, -1.2, -3.2), L(k, 0.9, -2.45, 1.2, -3.2), L(k, -1.5, -3.2, 1.5, -3.2), T(k, 'LMO', 0, 0, 0.6)]);
+    add('vap', 'Ambient vaporiser', (k) => [R(k, -1.5, -1.2, 1.5, 1.2), P(k, [[-1.5, -0.8], [-1, -0.8], [-1, 0.8], [-0.5, 0.8], [-0.5, -0.8], [0, -0.8], [0, 0.8], [0.5, 0.8], [0.5, -0.8], [1, -0.8], [1, 0.8], [1.5, 0.8]]), T(k, 'VAPORISER', 0, -1.75, 0.4)]);
+    add('prs', 'Pressure reducing station', (k) => [P(k, [[-0.7, 0.4], [0.7, -0.4], [0.7, 0.4], [-0.7, -0.4]], true), L(k, 0, 0, 0, 0.7), P(k, [[-0.45, 0.7], [-0.25, 1.05], [0.25, 1.05], [0.45, 0.7]], true), ...inline(k, 0.7), T(k, 'PRS', 0, -1, 0.4)]);
+    add('nrv', 'Non-return valve', (k) => [P(k, [[-0.6, 0.45], [0.6, 0], [-0.6, -0.45]], true), L(k, 0.6, 0.5, 0.6, -0.5), L(k, -1.4, 0, -0.6, 0), L(k, 0.6, 0, 1.4, 0)]);
+    add('prv', 'Safety relief valve', (k) => [P(k, [[0, 0], [-0.35, -0.7], [0.35, -0.7]], true), P(k, [[0, 0], [0.7, 0.35], [0.7, -0.35]], true), P(k, [[0, 0], [-0.2, 0.2], [0.2, 0.45], [-0.2, 0.7], [0.2, 0.95]]), T(k, 'SRV', 0, -1.25, 0.35)]);
+    add('pg', 'Pressure gauge', (k) => [C(k, 0, 0.9, 0.5), L(k, 0, 0, 0, 0.4), T(k, 'PG', 0, 0.75, 0.35)]);
+    add('flow', 'Flow meter', (k) => [C(k, 0, 0, 0.6), ...inline(k, 0.6), T(k, 'FM', 0, -0.17, 0.4)]);
+    add('analyser', 'Oxygen analyser', (k) => [R(k, -0.9, 0.5, 0.9, 1.6), L(k, 0, 0, 0, 0.5), T(k, 'O2 %', 0, 0.85, 0.4)]);
+    add('bact', 'Bacterial filter', (k) => [C(k, 0, 0, 0.7), L(k, -0.5, -0.5, 0.5, 0.5), ...inline(k, 0.7), T(k, 'BF', 0, -1.25, 0.4)]);
+    add('avsu', 'Area valve service unit', (k) => [R(k, -1.1, -0.8, 1.1, 0.8), P(k, [[-0.5, 0.3], [0.5, -0.3], [0.5, 0.3], [-0.5, -0.3]], true), L(k, -1.4, 0, -0.5, 0), L(k, 0.5, 0, 1.4, 0), T(k, 'AVSU', 0, -1.35, 0.4)]);
+    add('outlet', 'Oxygen outlet (terminal unit)', (k) => [C(k, 0, 0, 0.5), C(k, 0, 0, 0.15), L(k, 0, 0.5, 0, 1), T(k, 'O2', 0, -1, 0.35)]);
+    add('panel', 'Control panel / alarm', (k) => [R(k, -1.2, -0.8, 1.2, 0.8), C(k, -0.6, 0.3, 0.18), C(k, 0, 0.3, 0.18), C(k, 0.6, 0.3, 0.18), T(k, 'PANEL', 0, -0.45, 0.4)]);
+  })();
+
   /* ---------- drawing ---------- */
   const dashOf = (d, k) => (d === 'dash' ? [8 * k, 5 * k] : d === 'dashdot' ? [14 * k, 4 * k, 2 * k, 4 * k] : []);
   function drawScene(ctx, shapes, tx, o = {}) {
@@ -122,21 +162,75 @@
     });
     o.push('0', 'ENDSEC', '0', 'EOF'); return o.join('\n');
   }
+  /* ---- A4 landscape sheet (297 x 210 mm) with a title block that can be typed freely ---- */
+  const PXMM = 10; // canvas pixels per mm (254 dpi)
+  const TB_CELLS = [['project', 'PROJECT'], ['title', 'TITLE'], ['scale', 'SCALE'], ['sheet', 'SHEET'], ['drawn', 'DRAWN BY'], ['checked', 'CHECKED BY'], ['date', 'DATE'], ['office', 'OFFICE']];
+  const officeName = () => JE.settings.office.line2 || JE.settings.office.line1 || '';
+  function tbCells(S) {
+    const tb = S.tb || {}, labels = tb.labels || {};
+    return TB_CELLS.map(([k, def]) => {
+      let v = tb[k] || '';
+      if (k === 'office' && !v) v = officeName();
+      if (k === 'date') v = JE.dmy(v);
+      if (k === 'scale' && v && S.unit) v += '   (units: ' + S.unit + ')';
+      return [labels[k] ?? def, tb.hand ? '' : String(v)];
+    });
+  }
+  /* wrap a value inside its cell, reducing the type size until the whole text fits */
+  function cellText(ctx, text, x, y, w, hh) {
+    let size = 40, lines;
+    for (; size >= 14; size -= 2) {
+      ctx.font = 'bold ' + size + 'px Arial';
+      lines = [''];
+      text.split(/\s+/).filter(Boolean).forEach((word) => {
+        const i = lines.length - 1, next = lines[i] ? lines[i] + ' ' + word : word;
+        if (ctx.measureText(next).width <= w || !lines[i]) lines[i] = next; else lines.push(word);
+      });
+      if (lines.length * size * 1.15 <= hh && lines.every((l) => ctx.measureText(l).width <= w)) break;
+    }
+    size = Math.max(size, 14);
+    lines.forEach((l, i) => ctx.fillText(l, x, y + size + i * size * 1.15, w));
+  }
   function sheetCanvas(S) {
-    const W = 2000, PAD = 40, TBH = 170, u = S.underlay && S.underlay.print ? S.underlay : null, b = bounds(S.shapes, S.textSize, u), bw = b.x2 - b.x1, bh = b.y2 - b.y1;
-    let dW = W - 2 * PAD, dH = Math.round((dW * bh) / bw);
-    if (dH > 1300) { dH = 1300; dW = Math.round((dH * bw) / bh); }
-    const H = dH + 2 * PAD + TBH, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.strokeRect(12, 12, W - 24, H - 24);
-    const z = dW / bw, T = { ox: PAD + (W - 2 * PAD - dW) / 2 - b.x1 * z, oy: PAD + b.y2 * z, z };
+    const mm = (v) => v * PXMM, u = S.underlay && S.underlay.print ? S.underlay : null, b = bounds(S.shapes, S.textSize, u), bw = b.x2 - b.x1, bh = b.y2 - b.y1;
+    const cv = document.createElement('canvas'); cv.width = mm(297); cv.height = mm(210);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const M = mm(8), TBH = mm(34), PAD = mm(3), W = cv.width - 2 * M, tbY = cv.height - M - TBH;
+    const dW = W - 2 * PAD, dH = tbY - M - 2 * PAD, z = Math.min(dW / bw, dH / bh);
+    const T = { ox: M + PAD + (dW - bw * z) / 2 - b.x1 * z, oy: M + PAD + (dH - bh * z) / 2 + b.y2 * z, z };
+    ctx.save(); ctx.beginPath(); ctx.rect(M, M, W, tbY - M); ctx.clip();
     if (u) { const im = picture(u.src); if (im.complete && im.width) { ctx.globalAlpha = u.op; ctx.drawImage(im, T.ox + u.x * z, T.oy - (u.y + u.h) * z, u.w * z, u.h * z); ctx.globalAlpha = 1; } }
-    drawScene(ctx, S.shapes, T, { k: 1.6, defH: S.textSize });
-    const y0 = H - PAD - TBH + 25, tb = S.tb || {}, cw = (W - 2 * PAD) / 4;
-    ctx.lineWidth = 2; ctx.strokeRect(PAD, y0, W - 2 * PAD, TBH - 25); ctx.beginPath(); ctx.moveTo(PAD, y0 + (TBH - 25) / 2); ctx.lineTo(W - PAD, y0 + (TBH - 25) / 2); for (let i = 1; i < 4; i++) { ctx.moveTo(PAD + i * cw, y0); ctx.lineTo(PAD + i * cw, y0 + TBH - 25); } ctx.stroke();
-    const cells = [['PROJECT', tb.project], ['TITLE', tb.title], ['SCALE', tb.scale + (S.unit ? '   (units: ' + S.unit + ')' : '')], ['SHEET', tb.sheet], ['DRAWN BY', tb.drawn], ['CHECKED BY', tb.checked], ['DATE', JE.dmy(tb.date)], ['OFFICE', JE.settings.office.line2 || JE.settings.office.line1]];
-    cells.forEach((c, i) => { const cx = PAD + (i % 4) * cw + 10, cy = y0 + Math.floor(i / 4) * ((TBH - 25) / 2); ctx.fillStyle = '#666'; ctx.font = '16px Arial'; ctx.fillText(c[0], cx, cy + 22); ctx.fillStyle = '#000'; ctx.font = 'bold 22px Arial'; let t = String(c[1] || ''); while (ctx.measureText(t).width > cw - 20 && t.length > 3) t = t.slice(0, -2); ctx.fillText(t, cx, cy + 54); });
+    drawScene(ctx, S.shapes, T, { k: 2.4, defH: S.textSize });
+    ctx.restore();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 5; ctx.strokeRect(M, M, W, cv.height - 2 * M);
+    ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(M, tbY); ctx.lineTo(M + W, tbY);
+    const cw = W / 4, ch = TBH / 2;
+    ctx.moveTo(M, tbY + ch); ctx.lineTo(M + W, tbY + ch);
+    for (let i = 1; i < 4; i++) { ctx.moveTo(M + i * cw, tbY); ctx.lineTo(M + i * cw, tbY + TBH); }
+    ctx.stroke(); ctx.textAlign = 'left';
+    tbCells(S).forEach(([label, value], i) => {
+      const x = M + (i % 4) * cw + mm(2), y = tbY + Math.floor(i / 4) * ch;
+      ctx.fillStyle = '#555'; ctx.font = '24px Arial'; ctx.fillText(label, x, y + mm(3.8), cw - mm(4));
+      ctx.fillStyle = '#000'; cellText(ctx, value, x, y + mm(4.8), cw - mm(4), ch - mm(5.8));
+    });
     return cv;
+  }
+  async function sheetDocx(S) {
+    const X = window.docx;
+    if (!X) throw new Error('Word export library not loaded (check internet connection and reload).');
+    const bin = atob(sheetCanvas(S).toDataURL('image/png').split(',')[1]), data = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+    const px = (mm) => Math.round((mm / 25.4) * 96);
+    return X.Packer.toBlob(new X.Document({ sections: [{
+      properties: { page: { size: { width: 11906, height: 16838, orientation: X.PageOrientation.LANDSCAPE }, margin: { top: 283, bottom: 283, left: 283, right: 283, header: 0, footer: 0 } } },
+      children: [new X.Paragraph({ alignment: X.AlignmentType.CENTER, children: [new X.ImageRun({ data, transformation: { width: px(281), height: px((281 * 210) / 297) } })] })]
+    }] }));
+  }
+  function sheetPDF(S, filename) {
+    if (!window.jspdf) throw new Error('PDF library not loaded (check internet connection and reload).');
+    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
+    pdf.addImage(sheetCanvas(S).toDataURL('image/png'), 'PNG', 0, 0, 297, 210, undefined, 'FAST');
+    pdf.save(filename);
   }
 
   /* ---------- the editor page ---------- */
@@ -156,7 +250,7 @@
     let tool = 'select', pts = [], cur = { x: 0, y: 0 }, sel = null, drag = null, pan = null, symKey = 'valve', spaceDown = false;
     const undo = [], redo = [];
     const push = () => { undo.push(JSON.stringify(S.shapes)); while (undo.length > 100 || (undo.length > 3 && undo.reduce((a, x) => a + x.length, 0) > 3e7)) undo.shift(); redo.length = 0; };
-    let saveT, warned = false; const changed = () => { clearTimeout(saveT); saveT = setTimeout(() => {
+    let saveT, warned = false, showSheet = () => {}; const changed = () => { showSheet(); clearTimeout(saveT); saveT = setTimeout(() => {
       if (!JE.store.setDraft('draw2d', { id, title, data: S, type: 'draw2d' }) && !warned) { warned = true; JE.toast('Drawing is too large to auto-save in this browser. Export DXF before leaving this page.', 'err'); }
     }, 400); };
 
@@ -342,24 +436,37 @@
       h('span', { class: 'status' }, 'DXF · SVG · PDF / photo (trace over)'), underBox);
     redrawUnder();
 
-    const tbIn = (k, l, type) => JE.ui.field(l, h('input', { type: type || 'text', value: S.tb[k] || '', oninput: (e) => { S.tb[k] = e.target.value; changed(); } }));
-    const tbCard = h('details', { class: 'card' }, h('summary', null, 'Title block (printed on exports)'), h('div', { class: 'row3' }, tbIn('project', 'Project'), tbIn('title', 'Drawing title'), tbIn('scale', 'Scale (note)')), h('div', { class: 'row3' }, tbIn('drawn', 'Drawn by'), tbIn('checked', 'Checked by'), tbIn('date', 'Date', 'date')), tbIn('sheet', 'Sheet'));
+    /* ---- title block: every heading and entry can be typed by hand ---- */
+    const tbValues = {};
+    const tbRow = ([k, def]) => {
+      const label = h('input', { type: 'text', value: (S.tb.labels || {})[k] ?? def, 'aria-label': def + ' heading', oninput: (e) => { S.tb.labels = { ...S.tb.labels, [k]: e.target.value }; changed(); } });
+      const value = (tbValues[k] = h('input', { type: k === 'date' ? 'date' : 'text', value: S.tb[k] || '', 'aria-label': def + ' entry', placeholder: k === 'office' ? officeName() : '', oninput: (e) => { S.tb[k] = e.target.value; changed(); } }));
+      return h('div', { class: 'row2' }, h('div', { class: 'field' }, label), h('div', { class: 'field' }, value));
+    };
+    const sheetView = h('canvas', { class: 'sheetview' });
+    let sheetT;
+    showSheet = () => { clearTimeout(sheetT); sheetT = setTimeout(() => {
+      const src = sheetCanvas(S); sheetView.width = 1188; sheetView.height = 840; sheetView.getContext('2d').drawImage(src, 0, 0, 1188, 840);
+    }, 300); };
+    const tbCard = h('details', { class: 'card', open: true }, h('summary', null, 'Title block: type your own headings and entries'),
+      h('div', { class: 'row2' }, h('b', null, 'Heading'), h('b', null, 'Entry')), TB_CELLS.map(tbRow),
+      h('div', { class: 'field chk' }, h('label', null, h('input', { type: 'checkbox', checked: !!S.tb.hand, onchange: (e) => { S.tb.hand = e.target.checked; changed(); } }), 'Print the entries blank, to fill in by pen')));
+    const sheetCard = h('div', { class: 'card' }, h('b', null, 'Sheet preview (A4 landscape)'), sheetView);
 
     const name = () => JE.safeName(title || S.tb.title || 'drawing');
     const blobOf = (txt, type) => new Blob([txt], { type });
     const bar = JE.recBar({ type: 'draw2d', id: () => id, title: () => title, setTitle: (v) => { title = v; changed(); }, auto: () => '2D – ' + (S.tb.title || 'Sketch'), data: () => S,
       extra: [['⬇ PNG', () => sheetCanvas(S).toBlob((b) => JE.download(b, name() + '.png'))], ['⬇ SVG', () => JE.download(blobOf(toSVG(S), 'image/svg+xml'), name() + '.svg')], ['⬇ DXF', () => JE.download(blobOf(toDXF(S), 'application/dxf'), name() + '.dxf')],
-        ['⬇ Word', async () => JE.download(await JE.doc.docx(sheetDoc()), name() + '.docx')], ['⬇ PDF', () => JE.doc.pdf(sheetDoc(), name() + '.pdf')]] });
-    const sheetDoc = () => ({ blocks: [...JE.officeHeader(), { t: 'sp', n: 0.4 }, JE.imgBlock(sheetCanvas(S))] });
+        ['⬇ Word', async () => JE.download(await sheetDocx(S), name() + '.docx')], ['⬇ PDF', () => sheetPDF(S, name() + '.pdf')]] });
 
     const projRow = h('div', { class: 'tools' }, h('label', null, 'Project', JE.ui.select([['', '— fill title block from a project —'], ...JE.projects.list().map((p) => [p.id, JE.projects.label(p)])], '', (v) => {
-      const p = JE.projects.get(v); if (!p) return; S.tb.project = p.name; [...tbCard.querySelectorAll('input')][0].value = p.name; tbCard.open = true; changed(); })));
+      const p = JE.projects.get(v); if (!p) return; S.tb.project = p.name; tbValues.project.value = p.name; tbCard.open = true; changed(); })));
 
-    el.append(h('h1', null, '2D Drawing / Sketch'), h('p', { class: 'sub' }, 'Draft layouts, pipe / duct routing and sketches to scale. Snap to grid or endpoints; dimensions measure automatically. Export DXF to continue in AutoCAD / LibreCAD.'), ...(JE.projects.list().length ? [projRow] : []), bar, impRow, tools1, tools2, wrap, status, tbCard);
-    size(); setTool('select'); if (!rec && !S.shapes.length) { /* keep default view */ } else if (S.shapes.length && !(rec || JE.store.getDraft('draw2d'))) fit(); redraw();
+    el.append(h('h1', null, '2D Drawing / Sketch'), h('p', { class: 'sub' }, 'Draft layouts, pipe / duct routing and sketches to scale. Snap to grid or endpoints; dimensions measure automatically. Export DXF to continue in AutoCAD / LibreCAD.'), ...(JE.projects.list().length ? [projRow] : []), bar, impRow, tools1, tools2, wrap, status, tbCard, sheetCard);
+    size(); setTool('select'); showSheet(); if (!rec && !S.shapes.length) { /* keep default view */ } else if (S.shapes.length && !(rec || JE.store.getDraft('draw2d'))) fit(); redraw();
     window.addEventListener('resize', () => { if (cv.isConnected) { size(); redraw(); } });
   }
 
   JE.register({ id: 'draw2d', title: '2D Drawing', icon: '✏️', group: 'Drawing', desc: 'Sketch layouts to scale with dimensions and mechanical symbols; export PNG / SVG / DXF / Word / PDF.', render });
-  JE._draw2d = { dimPrims, bounds, toDXF, toSVG, SYMS };
+  JE._draw2d = { dimPrims, bounds, toDXF, toSVG, SYMS, sheetCanvas, sheetDocx, sheetPDF };
 })();

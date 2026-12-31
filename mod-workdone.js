@@ -131,6 +131,7 @@
           f.sel('Tax type', 'gstSplit', [['intra', 'CGST + SGST'], ['igst', 'IGST (inter-state)']])),
         h('div', { class: 'hint', style: { fontSize: '12px', color: '#6b7686' } }, 'Check the rate applicable to the item. Petrol and diesel are outside GST: choose “No GST”.')),
       sum,
+      h('div', { class: 'bar' }, h('button', { class: 'btn pri', onclick: () => JE.billFromWorkdone(s) }, '✅ Convert to Bill Verification')),
       h('div', { class: 'card' }, h('b', null, 'Report paragraph'),
         f.area('On account of (purpose)', 'purpose', { rows: 2 }),
         h('div', { class: 'row3' }, f.text('Item (e.g. fuel / material / work)', 'goods'), f.sel('Verb', 'verb', ['supplied', 'executed', 'carried out', 'provided']), f.text('Agency / firm', 'agency')),
@@ -140,6 +141,9 @@
         U(rep), f.text('Closing line', 'closing')));
     function U(x) { return JE.ui.field('Report text', x); }
   }
+
+  /* figures and references handed over to Bill Verification */
+  JE.workdone = { calc, defaults };
 
   JE.projects.link('workdone', {
     title: 'Work Done Estimate', defaults,

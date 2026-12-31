@@ -22,7 +22,7 @@ Static web app (no build step). Open `index.html` locally, or host free on GitHu
 Calculators are preliminary aids: verify tables/values against current IS / NBC editions and tender specifications.
 
 ## Drawing
-- 2D Drawing (`mod-draw2d.js`): line / rect / circle / text / dimension / symbols, snap, undo, pan-zoom; export PNG sheet with title block, SVG, DXF, Word, PDF.
+- 2D Drawing (`mod-draw2d.js`): line / rect / circle / text / dimension / symbols, snap, undo, pan-zoom; PNG / Word / PDF export as an A4 landscape sheet with an editable title block; SVG and DXF. Includes oxygen plant (PSA / LMO / manifold) symbols, listed as “O2:” in the Symbol list.
 - 3D Model (`mod-draw3d.js`): boxes, cylinders, pipes, spheres, presets; Z-up, metres; export image + object schedule. Uses three.js loaded from CDN on demand.
 
 ## Tender documents
@@ -32,6 +32,9 @@ Calculators are preliminary aids: verify tables/values against current IS / NBC 
 `mod-projects.js`: register of works with allotment no. / date, firm and record numbers. "Fill form" in Estimate, Work Done, Bill Verification and Damage Report pulls from it. "Sync with GitHub" merges it across computers (`projects/projects.json`); CSV import / export.
 
 Bill Verification has tick-box lines for amount verified (previous / including present), dates of start and completion, and CC-wise bills with amounts released; “Save this CC to project” carries them to the next bill.
+
+## Work Done Estimate → Bill Verification
+“Convert to Bill Verification” (or the picker in Bill Verification) carries over bill no. and date, amount, work, agency, order reference and GST.
 
 ## Work Done Estimate – GST
 Add on top, inclusive, or none; CGST+SGST or IGST. Each deduction is applied before GST (discount) or after GST (TDS, penalty).
