@@ -13,6 +13,11 @@ Static web app (no build step). Open `index.html` locally, or host free on GitHu
 - Design Tools - tools array in `mod-design.js`
 - Saved Work, Rate Library, Settings
 
+- Return Indent (`mod-indent.js`): list of unserviceable / obsolete items on an A4 landscape sheet, as per the office sample; totals and years of service are worked out.
+
+## Font
+Preview, Word and PDF use Latin Modern Roman (the LaTeX font), bundled in `latex-fonts.js` and embedded in Word files. GUST Font License.
+
 ## Extending
 - New tool/page: create `mod-xxx.js` calling `JE.register({id,title,icon,group,render(el,rec)})`, add a `<script>` line in `index.html`.
 - New calculator: add an object to `TOOLS` in `mod-design.js` (or `JE.registerDesignTool`).

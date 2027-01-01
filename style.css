@@ -71,7 +71,7 @@ table.list th{background:#f0f3f8;font-size:12px;color:var(--mut)}
 .toast.ok{background:var(--ok)}
 .backlink{cursor:pointer;color:var(--pri);margin-bottom:8px;display:inline-block}
 /* ---- paper preview ---- */
-.paper{background:#fff;width:210mm;max-width:100%;min-height:297mm;margin:0 auto;padding:18mm 18mm 20mm;font-family:"Times New Roman",Times,serif;font-size:11pt;color:#000;box-shadow:0 2px 12px rgba(0,0,0,.35)}
+.paper{background:#fff;width:210mm;max-width:100%;min-height:297mm;margin:0 auto;padding:18mm 18mm 20mm;font-family:"JE Latin Modern","Latin Modern Roman","Times New Roman",serif;font-size:11pt;color:#000;box-shadow:0 2px 12px rgba(0,0,0,.35)}
 .paper .p-h{margin:0 0 3px}
 .paper .p-p{margin:0 0 8px;white-space:pre-wrap}
 .paper .p-lr{display:flex;justify-content:space-between;margin:6px 0 8px;font-weight:bold}
@@ -117,3 +117,7 @@ table.list th{background:#f0f3f8;font-size:12px;color:var(--mut)}
 .objlist div.on{background:#e1efff;font-weight:600}
 
 .sheetview{display:block;width:100%;max-width:891px;margin-top:8px;border:1px solid #888}
+
+.paper.land{width:297mm;min-height:210mm;padding:12mm}
+@media print{.paper.land{page:land;width:auto;min-height:0;padding:0}@page land{size:A4 landscape;margin:12mm}}
+.paper table.p-t.plain th{background:none;font-weight:normal}

@@ -5,7 +5,8 @@
      {t:'lr', left, right}                      left/right text on one line
      {t:'table', head:[...], rows:[...], widths:[...], align:['l','c','r'..]}
          row = [cells...]  |  {label, value, bold}  (label spans all but last column)  |  {section:'text'}
-     {t:'sig', names:['JE','AE','AEE']}
+     {t:'sig', names:['JE','AE','AEE']}      a name may have several lines (\n)
+     doc.landscape = true gives an A4 landscape page; table.size = font size in pt
      {t:'img', data:dataURL(png), w:mm, h:mm}
      {t:'sp', n}                                 vertical space (lines)
 */
@@ -15,7 +16,7 @@
 
   /* ---------------- HTML ---------------- */
   D.html = function (doc) {
-    const root = h('div', { class: 'paper' });
+    const root = h('div', { class: 'paper' + (doc.landscape ? ' land' : '') });
     for (const b of doc.blocks) {
       if (b.t === 'h') {
         root.append(h('div', { class: 'p-h', style: { textAlign: b.align || 'center', fontWeight: b.bold === false ? 'normal' : 'bold', fontSize: (b.size || 12) + 'pt', textDecoration: b.underline ? 'underline' : 'none' } }, b.text));
@@ -26,7 +27,7 @@
       } else if (b.t === 'sp') {
         root.append(h('div', { style: { height: (b.n || 1) * 5 + 'mm' } }));
       } else if (b.t === 'sig') {
-        root.append(h('div', { class: 'p-sig' }, b.names.map((n) => h('span', null, n))));
+        root.append(h('div', { class: 'p-sig' }, b.names.map((n) => h('span', { style: { whiteSpace: 'pre-line', textAlign: /\n/.test(b.names.join('')) ? 'center' : null } }, n))));
       } else if (b.t === 'table') {
         root.append(tableHTML(b));
       } else if (b.t === 'img') {
@@ -39,12 +40,12 @@
     const n = (b.head || b.rows.find(Array.isArray) || []).length || 1;
     const w = b.widths || Array(n).fill(1), sum = w.reduce((a, c) => a + c, 0);
     const al = (i) => ({ l: 'left', c: 'center', r: 'right' }[(b.align || [])[i] || 'l']);
-    const t = h('table', { class: 'p-t' });
+    const t = h('table', { class: 'p-t' + (b.plain ? ' plain' : ''), style: b.size ? { fontSize: b.size + 'pt' } : null });
     t.append(h('colgroup', null, w.map((x) => h('col', { style: { width: (x / sum) * 100 + '%' } }))));
     if (b.head) t.append(h('thead', null, h('tr', null, b.head.map((x) => h('th', null, x)))));
     const tb = h('tbody');
     for (const r of b.rows) {
-      if (Array.isArray(r)) tb.append(h('tr', null, r.map((c, i) => h('td', { style: { textAlign: al(i), fontWeight: c && c.bold ? 'bold' : null } }, c && c.text !== undefined ? c.text : c))));
+      if (Array.isArray(r)) tb.append(h('tr', null, r.map((c, i) => h('td', { style: { textAlign: al(i), fontWeight: c && (b.plain ? c.bold === true : c.bold) ? 'bold' : null } }, c && c.text !== undefined ? c.text : c))));
       else if (r.section !== undefined) tb.append(h('tr', null, h('td', { colspan: n, class: 'sec' }, r.section)));
       else {
         const fw = r.bold === false ? 'normal' : 'bold';
@@ -60,9 +61,10 @@
     const X = window.docx;
     if (!X) throw new Error('Word export library not loaded (check internet connection and reload).');
     const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle, TabStopType, ShadingType, ImageRun } = X;
-    const FONT = 'Times New Roman', FULL = 9638; // text width in twips for A4 with 20 mm margins
+    const FONT = window.JELatex.family, MARG = doc.landscape ? 680 : 1134; // page margin in twips
+    const FULL = (doc.landscape ? 16838 : 11906) - 2 * MARG; // text width
     const AL = { left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED };
-    const runs = (text, o) => String(text ?? '').split('\n').map((line, i) => new TextRun({ text: line, break: i ? 1 : 0, bold: !!o.bold, italics: !!o.italic, underline: o.underline ? {} : undefined, size: Math.round((o.size || 11) * 2), font: FONT }));
+    const runs = (text, o) => String(text ?? '').replace(/₹/g, 'Rs.').split('\n').map((line, i) => new TextRun({ text: line, break: i ? 1 : 0, bold: !!o.bold, italics: !!o.italic, underline: o.underline ? {} : undefined, size: Math.round((o.size || 11) * 2), font: FONT }));
     const para = (text, o = {}) => new Paragraph({
       alignment: AL[o.align || 'left'],
       spacing: { after: o.after ?? 120, before: o.before || 0 },
@@ -77,6 +79,11 @@
       else if (b.t === 'lr') {
         kids.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: FULL }], spacing: { before: 80, after: 120 },
           children: [new TextRun({ text: b.left, bold: true, font: FONT, size: 22 }), new TextRun({ text: '\t' + b.right, bold: true, font: FONT, size: 22 })] }));
+      } else if (b.t === 'sig' && b.names.some((x) => x.includes('\n'))) {
+        const cw = Math.floor(FULL / b.names.length), none = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+        kids.push(para('', { before: 600, after: 0 }), new Table({ width: { size: cw * b.names.length, type: WidthType.DXA }, columnWidths: b.names.map(() => cw),
+          borders: { top: none, bottom: none, left: none, right: none, insideHorizontal: none, insideVertical: none },
+          rows: [new TableRow({ cantSplit: true, children: b.names.map((x) => new TableCell({ width: { size: cw, type: WidthType.DXA }, children: [para(x, { align: 'center', bold: true, after: 0 })] })) })] }));
       } else if (b.t === 'sig') {
         const nm = b.names, stops = [];
         for (let i = 1; i < nm.length; i++) stops.push({ type: i === nm.length - 1 ? TabStopType.RIGHT : TabStopType.CENTER, position: Math.round((FULL * i) / (nm.length - 1)) });
@@ -94,14 +101,14 @@
       const dxa = w.map((x) => Math.round((FULL * x) / sum));
       const line = { style: BorderStyle.SINGLE, size: 4, color: '000000' };
       const cell = (text, o) => new TableCell({
-        children: [para(text && text.text !== undefined ? text.text : text, { align: o.align, bold: o.bold || !!(text && text.bold), size: 10, after: 0 })],
+        children: [para(text && text.text !== undefined ? text.text : text, { align: o.align, bold: o.bold || !!(text && (b.plain ? text.bold === true : text.bold)), size: b.size || 10, after: 0 })],
         columnSpan: o.span, width: { size: o.width, type: WidthType.DXA },
         shading: o.fill ? { type: ShadingType.CLEAR, fill: o.fill, color: 'auto' } : undefined,
-        margins: { top: 40, bottom: 40, left: 80, right: 80 }
+        margins: { top: 40, bottom: 40, left: b.size ? 50 : 80, right: b.size ? 50 : 80 }
       });
       const al = (i) => ({ l: 'left', c: 'center', r: 'right' }[(b.align || [])[i] || 'l']);
       const rows = [];
-      if (b.head) rows.push(new TableRow({ tableHeader: true, children: b.head.map((x, i) => cell(x, { align: 'center', bold: true, fill: 'E6E6E6', width: dxa[i] })) }));
+      if (b.head) rows.push(new TableRow({ tableHeader: true, children: b.head.map((x, i) => cell(x, { align: 'center', bold: !b.plain, fill: b.plain ? undefined : 'E6E6E6', width: dxa[i] })) }));
       for (const r of b.rows) {
         if (Array.isArray(r)) rows.push(new TableRow({ cantSplit: true, children: r.map((c, i) => cell(c, { align: al(i), width: dxa[i] })) }));
         else if (r.section !== undefined) rows.push(new TableRow({ children: [cell(r.section, { span: n, bold: true, fill: 'F2F2F2', width: FULL })] }));
@@ -117,9 +124,10 @@
     }
     const d = new Document({
       creator: 'JE Mechanical Toolkit',
-      sections: [{ properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, children: kids }]
+      styles: { default: { document: { run: { font: FONT } } } },
+      sections: [{ properties: { page: { size: { width: 11906, height: 16838, orientation: doc.landscape ? X.PageOrientation.LANDSCAPE : X.PageOrientation.PORTRAIT }, margin: { top: MARG, bottom: MARG, left: MARG, right: MARG } } }, children: kids }]
     });
-    return Packer.toBlob(d);
+    return window.JELatex.docx(await Packer.toBlob(d));
   };
 
   /* ---------------- PDF ---------------- */
@@ -130,15 +138,15 @@
 
   D.pdf = function (doc, filename) {
     if (!window.jspdf) throw new Error('PDF library not loaded (check internet connection and reload).');
-    const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
-    const M = 20, W = 170, BOT = 297 - 18;
+    const land = !!doc.landscape, FONT = window.JELatex.family;
+    const pdf = window.JELatex.pdf(new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: land ? 'landscape' : 'portrait' }));
+    const M = land ? 12 : 20, W = (land ? 297 : 210) - 2 * M, BOT = (land ? 210 - 12 : 297 - 18);
     let y = M;
     const lh = (sz) => sz * 0.3528 * 1.28;
     const need = (hh) => { if (y + hh > BOT) { pdf.addPage(); y = M; } };
     const text = (str, o) => {
       const size = o.size || 11;
-      pdf.setFont('times', (o.bold ? 'bold' : '') + (o.italic ? 'italic' : '') || 'normal');
-      if (!o.bold && !o.italic) pdf.setFont('times', 'normal');
+      pdf.setFont(FONT, (o.bold ? 'bold' : '') + (o.italic ? 'italic' : '') || 'normal');
       pdf.setFontSize(size);
       const ind = o.indent || 0;
       const lines = pdf.splitTextToSize(clean(str), W - ind);
@@ -159,10 +167,18 @@
       else if (b.t === 'p') text(b.text, b);
       else if (b.t === 'sp') y += 5 * (b.n || 1);
       else if (b.t === 'lr') {
-        need(8); pdf.setFont('times', 'bold'); pdf.setFontSize(11); y += 2;
+        need(8); pdf.setFont(FONT, 'bold'); pdf.setFontSize(11); y += 2;
         pdf.text(clean(b.left), M, y + 4); pdf.text(clean(b.right), M + W, y + 4, { align: 'right' }); y += 8;
       } else if (b.t === 'sig') {
-        need(28); y += 18; pdf.setFont('times', 'bold'); pdf.setFontSize(11);
+        if (b.names.some((x) => x.includes('\n'))) {
+          const cw = W / b.names.length;
+          const cols = b.names.map((x) => { pdf.setFont(FONT, 'bold'); pdf.setFontSize(11); return pdf.splitTextToSize(clean(x), cw - 4); });
+          const hh = Math.max(...cols.map((c) => c.length)) * lh(11);
+          need(hh + 16); y += 14;
+          cols.forEach((c, i) => c.forEach((ln, j) => pdf.text(ln, M + cw * (i + 0.5), y + j * lh(11), { align: 'center' })));
+          y += hh; continue;
+        }
+        need(28); y += 18; pdf.setFont(FONT, 'bold'); pdf.setFontSize(11);
         const nm = b.names;
         nm.forEach((n, i) => {
           if (nm.length === 1 || i === nm.length - 1) pdf.text(clean(n), M + W, y, { align: 'right' });
@@ -177,7 +193,7 @@
         const w = b.widths || Array(n).fill(1), sum = w.reduce((a, c) => a + c, 0);
         const al = (i) => ({ l: 'left', c: 'center', r: 'right' }[(b.align || [])[i] || 'l']);
         const body = b.rows.map((r) => {
-          if (Array.isArray(r)) return r.map((c, i) => ({ content: clean(c && c.text !== undefined ? c.text : c), styles: { halign: al(i), fontStyle: c && c.bold ? 'bold' : 'normal' } }));
+          if (Array.isArray(r)) return r.map((c, i) => ({ content: clean(c && c.text !== undefined ? c.text : c), styles: { halign: al(i), fontStyle: c && (b.plain ? c.bold === true : c.bold) ? 'bold' : 'normal' } }));
           if (r.section !== undefined) return [{ content: clean(r.section), colSpan: n, styles: { fontStyle: 'bold', fillColor: [242, 242, 242] } }];
           const st = { halign: 'right', fontStyle: r.bold === false ? 'normal' : 'bold' };
           return [{ content: clean(r.label), colSpan: Math.max(n - 1, 1), styles: st }, { content: clean(r.value), styles: st }];
@@ -186,8 +202,8 @@
         pdf.autoTable({
           startY: y, margin: { left: M, right: M, bottom: 18 }, theme: 'grid',
           head: b.head ? [b.head.map(clean)] : undefined, body,
-          styles: { font: 'times', fontSize: 10, cellPadding: 1.8, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: 0, overflow: 'linebreak' },
-          headStyles: { fillColor: [230, 230, 230], textColor: 0, fontStyle: 'bold', halign: 'center' },
+          styles: { font: FONT, fontSize: b.size || 10, cellPadding: b.size ? 1.1 : 1.8, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: 0, overflow: 'linebreak' },
+          headStyles: { fillColor: b.plain ? [255, 255, 255] : [230, 230, 230], textColor: 0, fontStyle: b.plain ? 'normal' : 'bold', lineWidth: 0.2, lineColor: [0, 0, 0], halign: 'center' },
           columnStyles: cs
         });
         y = pdf.lastAutoTable.finalY + 4;

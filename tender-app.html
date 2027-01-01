@@ -33,11 +33,12 @@ table.b{width:100%;border-collapse:collapse;min-width:560px}
 .b .n{width:36px;color:var(--mut)}.b .u{width:90px}.b .q{width:90px}.b .x{width:34px}
 .hint{font-size:12.5px;color:var(--mut);margin:6px 0 0}
 #msg{min-height:20px;font-size:13.5px;margin-top:8px}
-.pv{background:var(--pv);color:var(--pvt);border:1px solid var(--bd);border-radius:6px;padding:22px;max-height:560px;overflow:auto;font:13px/1.5 Georgia,serif}
+.pv{background:var(--pv);color:var(--pvt);border:1px solid var(--bd);border-radius:6px;padding:22px;max-height:560px;overflow:auto;font:13px/1.5 "JE Latin Modern","Latin Modern Roman",serif}
 .pv h3{font-size:15px;margin:16px 0 6px}.pv p{margin:4px 0}.pv table{border-collapse:collapse;width:100%;margin:6px 0}
 .pv td,.pv th{border:1px solid #888;padding:3px 5px;font-size:12px;vertical-align:top;text-align:left}.pv th{background:#ddd}
 .pv .c{text-align:center}.pv .cl{padding-left:34px;text-indent:-34px}
 </style>
+<script src="latex-fonts.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -283,7 +284,7 @@ function toHTML(B){return B.map(b=>{
  return`<table><tr>${b.h.map(h=>`<th>${esc(h)}</th>`).join("")}</tr>${b.r.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</table>`}).join("")}
 
 const X=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-const run=(x,o={})=>String(x).split("\n").map((ln,i)=>`<w:r><w:rPr>${o.b?"<w:b/>":""}<w:sz w:val="${(o.s||11)*2}"/></w:rPr>${i?"<w:br/>":""}<w:t xml:space="preserve">${X(ln)}</w:t></w:r>`).join("");
+const run=(x,o={})=>String(x).split("\n").map((ln,i)=>`<w:r><w:rPr><w:rFonts w:ascii="${JELatex.family}" w:hAnsi="${JELatex.family}" w:cs="${JELatex.family}"/>${o.b?"<w:b/>":""}<w:sz w:val="${(o.s||11)*2}"/></w:rPr>${i?"<w:br/>":""}<w:t xml:space="preserve">${X(ln)}</w:t></w:r>`).join("");
 const par=(inner,pp="")=>`<w:p><w:pPr><w:spacing w:after="120"/>${pp}</w:pPr>${inner}</w:p>`;
 function toDocx(B){
  let b="",lid=0,used=0;
@@ -310,13 +311,13 @@ function toDocx(B){
  z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
  z.file("word/document.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${ns}><w:body>${b}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`);
  if(used){z.file("word/_rels/document.xml.rels",'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.png"/></Relationships>');z.file("word/media/logo.png",LOGO.url.split(",")[1],{base64:true})}
- return z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})}
+ return z.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}).then(JELatex.docx)}
 
 function toPdf(B,tno){
- const doc=new jspdf.jsPDF({unit:"mm",format:"a4"});const W=210,H=297,M=18,CW=W-2*M;let y=M;
+ const doc=JELatex.pdf(new jspdf.jsPDF({unit:"mm",format:"a4"}));const W=210,H=297,M=18,CW=W-2*M;let y=M;
  const lh=s=>s*0.3528*1.35;
  const need=h=>{if(y+h>H-M){doc.addPage();y=M;return true}return false};
- const txt=(x,s,b,o={})=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(s);
+ const txt=(x,s,b,o={})=>{doc.setFont(JELatex.family,b?"bold":"normal");doc.setFontSize(s);
   const ind=o.ind||0;const ls=doc.splitTextToSize(String(x),CW-ind);
   ls.forEach((l,i)=>{need(lh(s));const yy=y+lh(s)*.75;
    if(o.c)doc.text(l,W/2,yy,{align:"center"});else{if(i===0&&o.n)doc.text(o.n,M,yy);doc.text(l,M+ind,yy)}y+=lh(s)});y+=o.after??1.5};
@@ -331,16 +332,16 @@ function toPdf(B,tno){
   else if(k.t==="p")txt(k.x,10.5,0,{after:3});
   else if(k.t==="cl")txt(k.x,10.5,0,{n:k.n,ind:12,after:2});
   else{const cw=k.w.map(w=>w*CW);const fs=9,pad=1.5;
-   const draw=(cells,hd)=>{doc.setFont("helvetica",hd?"bold":"normal");doc.setFontSize(fs);
+   const draw=(cells,hd)=>{doc.setFont(JELatex.family,hd?"bold":"normal");doc.setFontSize(fs);
     const ls=cells.map((c,i)=>doc.splitTextToSize(String(c),cw[i]-2*pad));
     const h=Math.max(...ls.map(l=>l.length),1)*lh(fs)+2*pad;
     if(need(h)&&!hd)draw(k.h,1);
     let x=M;cells.forEach((c,i)=>{if(hd){doc.setFillColor(217,217,217);doc.rect(x,y,cw[i],h,"FD")}else doc.rect(x,y,cw[i],h,"S");
-     doc.setFont("helvetica",hd?"bold":"normal");doc.setFontSize(fs);
+     doc.setFont(JELatex.family,hd?"bold":"normal");doc.setFontSize(fs);
      ls[i].forEach((l,j)=>doc.text(l,x+pad,y+pad+lh(fs)*(j+.75)));x+=cw[i]});y+=h};
    draw(k.h,1);k.r.forEach(r=>draw(r,0));y+=4}
  });
- const n=doc.getNumberOfPages();for(let i=2;i<=n;i++){doc.setPage(i);doc.setFont("helvetica","normal");doc.setFontSize(8);doc.text((tno?tno+"  |  ":"")+"Page "+i+" of "+n,W/2,H-8,{align:"center"})}
+ const n=doc.getNumberOfPages();for(let i=2;i<=n;i++){doc.setPage(i);doc.setFont(JELatex.family,"normal");doc.setFontSize(8);doc.text((tno?tno+"  |  ":"")+"Page "+i+" of "+n,W/2,H-8,{align:"center"})}
  return doc.output("blob")}
 
 // actions

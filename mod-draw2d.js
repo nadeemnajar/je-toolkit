@@ -113,7 +113,7 @@
   function drawScene(ctx, shapes, tx, o = {}) {
     const k = o.k || 1, z = tx.z, X = (x) => tx.ox + x * z, Y = (y) => tx.oy - y * z, defH = o.defH || 100;
     const tri = (p) => { ctx.beginPath(); p.forEach((q, i) => (i ? ctx.lineTo(X(q[0]), Y(q[1])) : ctx.moveTo(X(q[0]), Y(q[1])))); ctx.closePath(); ctx.fill(); };
-    const text = (str, x, y, hh, ang, center) => { ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(-(ang || 0)); ctx.font = Math.max(3, hh * z) + 'px Arial'; ctx.textAlign = center ? 'center' : 'left'; ctx.fillText(str, 0, 0); ctx.restore(); };
+    const text = (str, x, y, hh, ang, center) => { ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(-(ang || 0)); ctx.font = Math.max(3, hh * z) + 'px "JE Latin Modern", serif'; ctx.textAlign = center ? 'center' : 'left'; ctx.fillText(str, 0, 0); ctx.restore(); };
     for (const s of shapes) {
       ctx.save();
       const col = o.sel === s ? '#e91e63' : s.c || '#000';
@@ -137,7 +137,7 @@
     const o = [`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x1} ${-b.y2} ${W} ${H}" width="${W < 400 || W > 1600 ? 1600 : W}" style="background:#fff">`];
     if (u) o.push(`<image x="${u.x}" y="${Y(u.y + u.h)}" width="${u.w}" height="${u.h}" opacity="${u.op}" preserveAspectRatio="none" href="${u.src}"/>`);
     const st = (s) => `stroke="${s.c || '#000'}" stroke-width="${(s.w || 1.5) * (W / 900)}" fill="none"${s.d === 'dash' ? ` stroke-dasharray="${W / 100} ${W / 160}"` : s.d === 'dashdot' ? ` stroke-dasharray="${W / 70} ${W / 200} ${W / 400} ${W / 200}"` : ''}`;
-    const txt = (t, x, y, hh, ang, c, mid) => `<text x="${x}" y="${Y(y)}" font-size="${hh}" font-family="Arial" fill="${c}" ${mid ? 'text-anchor="middle"' : ''} transform="rotate(${-(ang || 0) * 180 / Math.PI} ${x} ${Y(y)})">${String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+    const txt = (t, x, y, hh, ang, c, mid) => `<text x="${x}" y="${Y(y)}" font-size="${hh}" font-family="JE Latin Modern, Latin Modern Roman, serif" fill="${c}" ${mid ? 'text-anchor="middle"' : ''} transform="rotate(${-(ang || 0) * 180 / Math.PI} ${x} ${Y(y)})">${String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
     S.shapes.forEach((s) => {
       if (s.t === 'line') o.push(`<line x1="${s.x1}" y1="${Y(s.y1)}" x2="${s.x2}" y2="${Y(s.y2)}" ${st(s)}/>`);
       else if (s.t === 'rect') o.push(`<rect x="${Math.min(s.x1, s.x2)}" y="${Y(Math.max(s.y1, s.y2))}" width="${Math.abs(s.x2 - s.x1)}" height="${Math.abs(s.y2 - s.y1)}" ${st(s)}/>`);
@@ -180,7 +180,7 @@
   function cellText(ctx, text, x, y, w, hh) {
     let size = 40, lines;
     for (; size >= 14; size -= 2) {
-      ctx.font = 'bold ' + size + 'px Arial';
+      ctx.font = 'bold ' + size + 'px "JE Latin Modern", serif';
       lines = [''];
       text.split(/\s+/).filter(Boolean).forEach((word) => {
         const i = lines.length - 1, next = lines[i] ? lines[i] + ' ' + word : word;
@@ -210,7 +210,7 @@
     ctx.stroke(); ctx.textAlign = 'left';
     tbCells(S).forEach(([label, value], i) => {
       const x = M + (i % 4) * cw + mm(2), y = tbY + Math.floor(i / 4) * ch;
-      ctx.fillStyle = '#555'; ctx.font = '24px Arial'; ctx.fillText(label, x, y + mm(3.8), cw - mm(4));
+      ctx.fillStyle = '#555'; ctx.font = '24px "JE Latin Modern", serif'; ctx.fillText(label, x, y + mm(3.8), cw - mm(4));
       ctx.fillStyle = '#000'; cellText(ctx, value, x, y + mm(4.8), cw - mm(4), ch - mm(5.8));
     });
     return cv;
