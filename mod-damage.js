@@ -84,6 +84,44 @@
   const itemLabel = (it) => `${it.no} ${it.desc}`.slice(0, 110);
   const itemTotal = (s) => JE.r2((s.items || []).reduce((a, r) => a + n(r.qty) * n(r.rate), 0));
 
+  // an estimate row with the full wording from the AMC list (also repairs rows saved with a shortened description)
+  const amcItem = (a, label) => a && a.items.find((x) => itemLabel(x) === label);
+  function estRow(a, it) {
+    const parent = it.sub && a.items.find((x) => !x.sub && x.no === String(it.no).split('.')[0]);
+    return { no: it.no || '', group: parent ? parent.desc : '', desc: it.desc, unit: it.unit || '', qty: it.qty || '1', rate: it.rate || '' };
+  }
+  const estRows = (s) => (s.items || []).filter((r) => (r.desc || '').trim()).map((r) => {
+    const a = A.get(s.amcId), it = amcItem(a, r.desc);
+    return it ? { ...estRow(a, it), qty: r.qty, rate: r.rate, unit: r.unit } : r;
+  });
+
+  /* page 2 onwards: the estimate */
+  function estimatePages(s, L, sg) {
+    const rows = estRows(s); if (!rows.length) return [];
+    const b = [{ t: 'page' }];
+    [s.office1, ...L(s.office2)].filter(Boolean).forEach((x) => b.push({ t: 'h', text: x, size: 12, bold: false, underline: true, after: 0 }));
+    b.push({ t: 'sp', n: 0.6 }, { t: 'h', text: 'Estimate', size: 12, underline: true }, { t: 'sp', n: 0.3 });
+    b.push({ t: 'lr', left: 'NO . ' + (s.no || ''), right: 'Dated:- ' + JE.dmy(s.date) });
+    if (s.work) b.push({ t: 'p', text: 'Name of work:- ' + s.work, bold: true });
+    const ref = [s.title, s.agency, s.amcNo && 'AMC / LOI No. ' + s.amcNo, s.amcDate && 'Dated ' + JE.dmy(s.amcDate)].filter(Boolean).join(', ');
+    if (ref) b.push({ t: 'p', text: 'Rates as per:- ' + ref });
+    const C = (text, bold) => ({ text: String(text ?? ''), bold: !!bold });
+    const body = []; let group = '';
+    rows.forEach((r, i) => {
+      if (r.group && r.group !== group) body.push(['', '', r.group, '', '', '', ''].map((x) => C(x)));
+      group = r.group || '';
+      const amt = JE.r2(n(r.qty) * n(r.rate));
+      body.push([i + 1, r.no || '--', r.desc, r.unit, r.qty, n(r.rate) ? JE.inr(n(r.rate)) : '', amt ? JE.inr(amt) : ''].map((x) => C(x)));
+    });
+    const total = itemTotal(s);
+    body.push(['', '', 'Total', '', '', '', JE.inr(total)].map((x) => C(x, true)));
+    b.push({ t: 'table', head: ['S.No', 'AMC Item No.', 'Description of item', 'Unit', 'Qty', 'Rate (Rs.)', 'Amount (Rs.)'], widths: [7, 9, 42, 8, 7, 13, 14], align: ['c', 'c', 'l', 'c', 'c', 'r', 'r'], rows: body });
+    if (total > 0) b.push({ t: 'p', text: 'Amount in words:- ' + JE.rupeesInWords(total), bold: true });
+    if (sg.length) b.push({ t: 'sig', names: sg });
+    if (s.eeLine) b.push({ t: 'sp', n: 0.6 }, { t: 'p', text: L(s.eeLine).join('\n'), bold: true, underline: true });
+    return b;
+  }
+
   function applyAmc(s, a, prev) {
     s.amcId = a.id; s.title = a.title || a.name; s.office1 = a.office1 || JE.settings.office.line1; s.office2 = a.office2 || JE.settings.office.line2; s.eeLine = a.eeLine || '';
     s.agency = a.firm || ''; s.amcNo = a.amcNo || ''; s.amcDate = a.amcDate || ''; s.reportedBy = a.reportedBy || ''; s.recommend = a.recommend || ''; s.signers = a.signers || 'J.E, AE, AEE';
@@ -105,7 +143,7 @@
       ['1', B('Name of work:-  ' + (s.work || ''))], ['2', B('Name of Equipment Damaged/Location: - ' + (s.equip || ''))],
       ['3', B('Detail of Damage /repairs/replacement Required:- ' + (s.detail || ''))], ['4', B('Cause of Damage:-   ' + (s.cause || ''))],
       ['5', B('Date of Damage Reported upon:- ' + JE.dmy(s.reportedOn))], ['6', B('Name of proposed Agency/Firm ' + (s.agency || ''))],
-      ['7', B('AMC No/LOI No. :- ' + (s.amcNo || '') + (s.amcDate ? ' Dated:-' + JE.dmy(s.amcDate) : ''))], ['8', B('Estimated Amount:- ' + estText(s))],
+      ['7', B('AMC No/LOI No. :- ' + (s.amcNo || '') + (s.amcDate ? ' Dated:-' + JE.dmy(s.amcDate) : ''))], ['8', B('Estimated Amount:- ' + estText(s.est || !itemTotal(s) ? s : { est: String(itemTotal(s)) }))],
       ['9', B('Reported by:- ' + (s.reportedBy || ''))], ['10', B('Recommendation for Execution: - ' + (s.recommend || ''))]];
     b.push({ t: 'table', head: ['S.No', s.title || 'AMC'], widths: [9, 91], align: ['c', 'l'], rows });
     const sg = String(s.signers || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -113,6 +151,7 @@
     if (s.eeLine) b.push({ t: 'sp', n: 0.6 }, { t: 'p', text: L(s.eeLine).join('\n'), bold: true, underline: true });
     const cc = L(s.copyTo);
     if (cc.length) { b.push({ t: 'p', text: 'Copy to:', bold: true, after: 0.5 }); cc.forEach((x, i) => b.push({ t: 'p', text: `${i + 1}. ${x}`, indent: 6, after: 0.5 })); }
+    b.push(...estimatePages(s, L, sg));
     return { blocks: b };
   }
   function form(el, s, update, rebuild) {
@@ -120,10 +159,15 @@
     const cur = A.get(s.amcId), items = cur ? cur.items : [];
     const dl = h('datalist', { id: 'amc-items' }, items.map((it) => h('option', { value: itemLabel(it) })));
     const total = h('div', { class: 'msg ok' });
-    const showTot = () => { total.textContent = 'Total of items below: Rs. ' + JE.inr(itemTotal(s)); };
+    const showTot = () => {
+      const t = itemTotal(s), differs = t && s.est && n(s.est) !== t;
+      total.className = differs ? 'msg err' : 'msg ok';
+      total.textContent = 'Estimate total: Rs. ' + JE.inr(t) + (differs ? ' – differs from the amount typed under item 8. Clear that box to use this total.' : '');
+    };
+    const addSel = JE.ui.select([['', 'Add an item from the AMC list…'], ...items.map((it, i) => [String(i), itemLabel(it)]).filter(([i]) => !items[+i].head)], '', (v) => { if (v === '') return; s.items.push(estRow(cur, items[+v])); rebuild(); });
     const upd = () => { showTot(); update(); };
     showTot();
-    const amcSel = JE.ui.select([['', '— none / manual —'], ...lst.map((a) => [a.id, a.name || a.title || 'Untitled AMC'])], s.amcId || '', (id) => { const prev = A.get(s.amcId), a = A.get(id); if (a) applyAmc(s, a, prev); else s.amcId = ''; rebuild(); });
+    const amcSel = JE.ui.select([['', '— none / manual —'], ...lst.map((a) => [a.id, a.name || a.title || 'Untitled AMC'])], s.amcId || '', (id) => { const prev = A.get(s.amcId), a = A.get(id); if (s.items.length && confirm('Remove the estimate items taken from the previous AMC list?')) s.items.length = 0; if (a) applyAmc(s, a, prev); else s.amcId = ''; rebuild(); });
     const insertSel = JE.ui.select([['', 'Insert description of an AMC item into “Name of work”…'], ...items.map((it, i) => [String(i), itemLabel(it)])], '', (v) => { if (v === '') return; const it = items[+v]; s.work = (s.work ? s.work + '\n' : '') + it.desc; rebuild(); });
     el.append(
       JE.projects.picker('damage', s, rebuild),
@@ -134,13 +178,12 @@
         f.area('2. Name of equipment damaged / location', 'equip', { rows: 2 }), f.area('3. Detail of damage / repairs / replacement required', 'detail', { rows: 3 }),
         f.area('4. Cause of damage', 'cause', { rows: 2 }), f.date('5. Date damage reported', 'reportedOn'),
         f.text('6. Proposed agency / firm', 'agency'), h('div', { class: 'row2' }, f.text('7. AMC / LOI No.', 'amcNo'), f.date('AMC / LOI date', 'amcDate'))),
-      h('div', { class: 'card' }, h('b', null, '8. Estimated amount'), f.text('Estimated amount (number → printed with words; or any text; blank to fill by hand)', 'est'),
-        h('details', null, h('summary', null, 'Work out the amount from AMC items'), dl,
-          JE.ui.grid({ rows: s.items, update: upd, addLabel: '+ Add item', newRow: () => ({ desc: '', unit: '', qty: '1', rate: '' }),
+      h('div', { class: 'card', oninput: () => setTimeout(showTot) }, h('b', null, 'Estimate (page 2 onwards)'), items.length ? JE.ui.field(null, addSel) : null, dl,
+        JE.ui.grid({ rows: s.items, update: upd, addLabel: '+ Add item', newRow: () => ({ desc: '', unit: '', qty: '1', rate: '' }),
             cols: [{ k: 'desc', label: 'Item (type to search the AMC list)', type: 'textarea', rows: 2, list: 'amc-items', w: '48%', onChange: (r) => { const it = items.find((x) => itemLabel(x) === r.desc); if (it) { r.unit = it.unit; r.rate = it.rate; } } },
               { k: 'unit', label: 'Unit', w: '10%' }, { k: 'qty', label: 'Qty', type: 'number', w: '10%' }, { k: 'rate', label: 'Rate', type: 'number', w: '14%' }],
-            calc: { label: 'Amount', f: (r) => (n(r.qty) * n(r.rate) ? JE.inr(n(r.qty) * n(r.rate)) : '') } }), total,
-          h('button', { class: 'btn sm', onclick: () => { s.est = String(itemTotal(s)); rebuild(); } }, 'Use this total as Estimated Amount'))),
+            calc: { label: 'Amount', f: (r) => (n(r.qty) * n(r.rate) ? JE.inr(n(r.qty) * n(r.rate)) : '') } }), total),
+      h('div', { class: 'card' }, f.text('8. Estimated amount (blank = estimate total)', 'est')),
       h('div', { class: 'card' }, f.text('9. Reported by', 'reportedBy'), f.area('10. Recommendation for execution', 'recommend', { rows: 3 }),
         f.text('Signatories (comma separated, left → right)', 'signers'), f.area('Executive Engineer block', 'eeLine', { rows: 2 }), f.area('Copy to (one per line)', 'copyTo', { rows: 2 }),
         f.area('Office lines (below “Government of …”, one per line)', 'office2', { rows: 2 }), f.text('Government line', 'office1'), f.chk('Print State emblem', 'showLogo')));

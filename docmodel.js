@@ -24,7 +24,8 @@
         root.append(h('p', { class: 'p-p', style: { textAlign: b.align || 'left', fontWeight: b.bold ? 'bold' : 'normal', fontStyle: b.italic ? 'italic' : 'normal', marginLeft: (b.indent || 0) + 'mm', fontSize: b.size ? b.size + 'pt' : null, textDecoration: b.underline ? 'underline' : 'none' } }, b.text));
       } else if (b.t === 'lr') {
         root.append(h('div', { class: 'p-lr' }, h('span', null, b.left), h('span', null, b.right)));
-      } else if (b.t === 'sp') {
+      } else if (b.t === 'page') root.append(h('div', { class: 'p-break' }));
+      else if (b.t === 'sp') {
         root.append(h('div', { style: { height: (b.n || 1) * 5 + 'mm' } }));
       } else if (b.t === 'sig') {
         root.append(h('div', { class: 'p-sig' }, b.names.map((n) => h('span', { style: { whiteSpace: 'pre-line', textAlign: /\n/.test(b.names.join('')) ? 'center' : null } }, n))));
@@ -75,6 +76,7 @@
     for (const b of doc.blocks) {
       if (b.t === 'h') kids.push(para(b.text, { align: b.align || 'center', bold: b.bold !== false, size: b.size || 12, underline: b.underline, after: 40 }));
       else if (b.t === 'p') kids.push(para(b.text, b));
+      else if (b.t === 'page') kids.push(new X.Paragraph({ pageBreakBefore: true, spacing: { before: 0, after: 0 } }));
       else if (b.t === 'sp') kids.push(para('', { after: 120 * (b.n || 1) }));
       else if (b.t === 'lr') {
         kids.push(new Paragraph({ tabStops: [{ type: TabStopType.RIGHT, position: FULL }], spacing: { before: 80, after: 120 },
@@ -165,6 +167,7 @@
     for (const b of doc.blocks) {
       if (b.t === 'h') text(b.text, { align: b.align || 'center', bold: b.bold !== false, size: b.size || 12, underline: b.underline, after: 0.8 });
       else if (b.t === 'p') text(b.text, b);
+      else if (b.t === 'page') { pdf.addPage(); y = M; }
       else if (b.t === 'sp') y += 5 * (b.n || 1);
       else if (b.t === 'lr') {
         need(8); pdf.setFont(FONT, 'bold'); pdf.setFontSize(11); y += 2;
