@@ -56,6 +56,36 @@
     return { x1: x1 - m, y1: y1 - m, x2: x2 + m, y2: y2 + m };
   }
 
+  /* ---- box selection: is the shape wholly inside the box (window), or merely touched by it (crossing)? ---- */
+  const segments = (s, defH) => {
+    if (s.t === 'line') return [[s.x1, s.y1, s.x2, s.y2]];
+    if (s.t === 'dim') return dimPrims(s, defH).lines;
+    const pts = s.t === 'rect' ? [[s.x1, s.y1], [s.x2, s.y1], [s.x2, s.y2], [s.x1, s.y2]] : s.t === 'poly' ? s.pts : s.t === 'text' ? textCorners(s) : [];
+    const closed = s.t !== 'poly' || s.closed;
+    return pts.slice(0, closed ? pts.length : -1).map((a, i) => { const b = pts[(i + 1) % pts.length]; return [a[0], a[1], b[0], b[1]]; });
+  };
+  function segHitsBox([x1, y1, x2, y2], b) { // Liang–Barsky clipping
+    let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+    return [[-dx, x1 - b.x1], [dx, b.x2 - x1], [-dy, y1 - b.y1], [dy, b.y2 - y1]].every(([p, q]) => {
+      if (!p) return q >= 0;
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+      return t0 <= t1;
+    });
+  }
+  function inBox(s, b, crossing, defH) {
+    const inside = (x, y) => x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
+    if (s.t === 'circle') {
+      if (!crossing) return inside(s.x - s.r, s.y - s.r) && inside(s.x + s.r, s.y + s.r);
+      const near = Math.hypot(Math.max(b.x1 - s.x, 0, s.x - b.x2), Math.max(b.y1 - s.y, 0, s.y - b.y2));
+      const far = Math.hypot(Math.max(s.x - b.x1, b.x2 - s.x), Math.max(s.y - b.y1, b.y2 - s.y));
+      return near <= s.r && far >= s.r;
+    }
+    const sg = segments(s, defH), txt = s.t === 'dim' ? dimPrims(s, defH).text : null;
+    if (!crossing) return sg.every((l) => inside(l[0], l[1]) && inside(l[2], l[3])) && (!txt || inside(txt.x, txt.y));
+    return sg.some((l) => segHitsBox(l, b)) || !!(txt && inside(txt.x, txt.y));
+  }
+
   /* ---------- symbols (unit size 1, scaled by symbol size) ---------- */
   const SYMS = {
     valve: ['Gate / isolating valve', (k) => [{ t: 'poly', closed: true, pts: [[-1, -0.5], [1, 0.5], [1, -0.5], [-1, 0.5]].map((p) => [p[0] * k, p[1] * k]) }]],
@@ -116,8 +146,8 @@
     const text = (str, x, y, hh, ang, center) => { ctx.save(); ctx.translate(X(x), Y(y)); ctx.rotate(-(ang || 0)); ctx.font = Math.max(3, hh * z) + 'px "JE Latin Modern", serif'; ctx.textAlign = center ? 'center' : 'left'; ctx.fillText(str, 0, 0); ctx.restore(); };
     for (const s of shapes) {
       ctx.save();
-      const col = o.sel === s ? '#e91e63' : s.c || '#000';
-      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = (s.w || 1.5) * k * (o.sel === s ? 1.6 : 1); ctx.setLineDash(dashOf(s.d, k)); ctx.lineJoin = 'round';
+      const col = o.sel && o.sel.has(s) ? '#e91e63' : s.c || '#000';
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = (s.w || 1.5) * k * (o.sel && o.sel.has(s) ? 1.6 : 1); ctx.setLineDash(dashOf(s.d, k)); ctx.lineJoin = 'round';
       if (o.ghost) { ctx.strokeStyle = '#0b5cad'; ctx.fillStyle = '#0b5cad'; ctx.setLineDash([6 * k, 4 * k]); }
       if (s.t === 'line') { ctx.beginPath(); ctx.moveTo(X(s.x1), Y(s.y1)); ctx.lineTo(X(s.x2), Y(s.y2)); ctx.stroke(); }
       else if (s.t === 'rect') { ctx.beginPath(); ctx.rect(X(Math.min(s.x1, s.x2)), Y(Math.max(s.y1, s.y2)), Math.abs(s.x2 - s.x1) * z, Math.abs(s.y2 - s.y1) * z); ctx.stroke(); }
@@ -247,7 +277,9 @@
     if (rec) { S = JE.clone(rec.data); id = rec.id; title = rec.title || ''; }
     else { const d = JE.store.getDraft('draw2d'); if (d && d.data) { S = d.data; id = d.id; title = d.title || ''; } else { S = defaults(); id = JE.uid(); } }
     S = Object.assign(defaults(), S); S.tb = Object.assign(defaults().tb, S.tb);
-    let tool = 'select', pts = [], cur = { x: 0, y: 0 }, sel = null, drag = null, pan = null, symKey = 'valve', spaceDown = false;
+    let tool = 'select', pts = [], cur = { x: 0, y: 0 }, drag = null, box = null, pan = null, symKey = 'valve', spaceDown = false;
+    const sel = new Set();
+    const deleteSel = () => { if (!sel.size) return JE.toast('Nothing is selected. Drag a box around the items first.'); push(); S.shapes = S.shapes.filter((s) => !sel.has(s)); sel.clear(); changed(); redraw(); };
     const undo = [], redo = [];
     const push = () => { undo.push(JSON.stringify(S.shapes)); while (undo.length > 100 || (undo.length > 3 && undo.reduce((a, x) => a + x.length, 0) > 3e7)) undo.shift(); redo.length = 0; };
     let saveT, warned = false, showSheet = () => {}; const changed = () => { showSheet(); clearTimeout(saveT); saveT = setTimeout(() => {
@@ -305,21 +337,32 @@
       }
       drawScene(ctx, S.shapes, v, { sel, defH: S.textSize });
       drawScene(ctx, preview(), v, { ghost: true, defH: S.textSize });
+      if (box) {
+        const a = toS(box.x1, box.y1), b = toS(box.x2, box.y2), crossing = box.x2 < box.x1;
+        ctx.save(); ctx.strokeStyle = crossing ? '#2e7d32' : '#0b5cad'; ctx.fillStyle = crossing ? 'rgba(46,125,50,.10)' : 'rgba(11,92,173,.10)'; ctx.lineWidth = 1; ctx.setLineDash(crossing ? [6, 4] : []);
+        ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y); ctx.restore();
+      }
       if (['line', 'rect', 'circle', 'dim', 'sym', 'text', 'calib'].includes(tool)) { const p = toS(cur.x, cur.y); ctx.strokeStyle = '#e67e22'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, 7); ctx.stroke(); }
       let extra = ''; if (pts.length && cur) { const a = pts[pts.length - 1]; extra = `   |   length ${fmt(Math.hypot(cur.x - a.x, cur.y - a.y))} ${S.unit}`; }
-      status.textContent = `x ${fmt(cur.x)}  y ${fmt(cur.y)} ${S.unit}${extra}   |   tool: ${tool}   |   ${hintFor()}`;
+      status.textContent = `x ${fmt(cur.x)}  y ${fmt(cur.y)} ${S.unit}${extra}   |   tool: ${tool}${sel.size ? '   |   ' + sel.size + ' selected' : ''}   |   ${hintFor()}`;
     }
-    const hintFor = () => ({ select: 'click to select, drag to move, Delete to remove', pan: 'drag to pan; wheel to zoom', line: 'click points; Esc / right-click ends', rect: 'click two corners', circle: 'click centre, then a point on the circle', text: 'click to place text', dim: 'click two points, then the dimension-line position', sym: 'click to place symbol', erase: 'click an item to delete', calib: 'click the two ends of a known length on the background' }[tool]);
+    const hintFor = () => ({ select: 'drag a box to select (left→right: wholly inside, right→left: touching); Shift adds; Delete removes', pan: 'drag to pan; wheel to zoom', line: 'click points; Esc / right-click ends', rect: 'click two corners', circle: 'click centre, then a point on the circle', text: 'click to place text', dim: 'click two points, then the dimension-line position', sym: 'click to place symbol', erase: 'click an item to delete', calib: 'click the two ends of a known length on the background' }[tool]);
 
     /* ---- pointer handling ---- */
     const pos = (e) => { const r = cv.getBoundingClientRect(); return { px: e.clientX - r.left, py: e.clientY - r.top }; };
     cv.addEventListener('pointerdown', (e) => {
       cv.setPointerCapture(e.pointerId); const { px, py } = pos(e);
-      if (e.button === 2) { pts = []; redraw(); return; }
+      if (e.button === 2) { pts = []; box = null; redraw(); return; }
       if (tool === 'pan' || e.button === 1 || spaceDown) { pan = { px, py, ox: S.view.ox, oy: S.view.oy }; return; }
       const raw = toW(px, py), ref = pts.length ? pts[pts.length - 1] : null, p = mkSnap(raw, ref); cur = p;
-      if (tool === 'select') { sel = pick(raw); if (sel) { push(); drag = { x: raw.x, y: raw.y }; } redraw(); return; }
-      if (tool === 'erase') { const s = pick(raw); if (s) { push(); S.shapes.splice(S.shapes.indexOf(s), 1); changed(); } redraw(); return; }
+      if (tool === 'select') {
+        const s = pick(raw), add = e.shiftKey || e.ctrlKey || e.metaKey;
+        if (!s) { box = { x1: raw.x, y1: raw.y, x2: raw.x, y2: raw.y, add }; }
+        else if (add) { if (!sel.delete(s)) sel.add(s); }
+        else { if (!sel.has(s)) { sel.clear(); sel.add(s); } drag = { x: raw.x, y: raw.y, moved: false }; }
+        redraw(); return;
+      }
+      if (tool === 'erase') { const s = pick(raw); if (s) { push(); S.shapes.splice(S.shapes.indexOf(s), 1); sel.delete(s); changed(); } redraw(); return; }
       if (tool === 'text') { const t = prompt('Text:'); if (t) { push(); S.shapes.push({ t: 'text', x: p.x, y: p.y, s: t, h: S.textSize, c: S.color }); changed(); } redraw(); return; }
       if (tool === 'sym') { push(); SYMS[symKey][1](S.symSize).forEach((s) => { const c = JSON.parse(JSON.stringify(s)); move(c, p.x, p.y); Object.assign(c, { c: S.color, w: S.lw }); if (c.t === 'text') c.c = S.color; S.shapes.push(c); }); changed(); redraw(); return; }
       if (tool === 'calib') {
@@ -344,10 +387,22 @@
       const { px, py } = pos(e);
       if (pan) { S.view.ox = pan.ox + (px - pan.px); S.view.oy = pan.oy + (py - pan.py); redraw(); return; }
       const raw = toW(px, py); cur = mkSnap(raw, pts.length ? pts[pts.length - 1] : null);
-      if (drag) { move(sel, raw.x - drag.x, raw.y - drag.y); drag = { x: raw.x, y: raw.y }; }
+      if (box) { box.x2 = raw.x; box.y2 = raw.y; }
+      if (drag && (raw.x !== drag.x || raw.y !== drag.y)) {
+        if (!drag.moved) push();
+        sel.forEach((s) => move(s, raw.x - drag.x, raw.y - drag.y)); drag = { x: raw.x, y: raw.y, moved: true };
+      }
       redraw();
     });
-    const up = () => { if (drag) changed(); drag = null; if (pan) changed(); pan = null; };
+    const endBox = () => {
+      if (!box) return;
+      const b = { x1: Math.min(box.x1, box.x2), y1: Math.min(box.y1, box.y2), x2: Math.max(box.x1, box.x2), y2: Math.max(box.y1, box.y2) };
+      const crossing = box.x2 < box.x1, isBox = Math.max(b.x2 - b.x1, b.y2 - b.y1) * S.view.z > 4;
+      if (!box.add) sel.clear();
+      if (isBox) S.shapes.forEach((s) => { if (inBox(s, b, crossing, S.textSize)) sel.add(s); });
+      box = null; redraw();
+    };
+    const up = (e) => { if (e.type === 'pointercancel') box = null; endBox(); if (drag && drag.moved) changed(); drag = null; if (pan) changed(); pan = null; };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
     cv.addEventListener('contextmenu', (e) => e.preventDefault());
     cv.addEventListener('wheel', (e) => { e.preventDefault(); const { px, py } = pos(e), w0 = toW(px, py), f = e.deltaY < 0 ? 1.15 : 1 / 1.15; S.view.z = Math.max(1e-6, Math.min(1e6, S.view.z * f)); S.view.ox = px - w0.x * S.view.z; S.view.oy = py + w0.y * S.view.z; changed(); redraw(); }, { passive: false });
@@ -355,15 +410,17 @@
       if (!cv.isConnected) return; if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName)) return;
       if (e.type === 'keydown') {
         if (e.key === ' ') spaceDown = true; shiftDown = e.shiftKey;
-        if (e.key === 'Escape') { pts = []; sel = null; redraw(); }
-        else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { push(); S.shapes.splice(S.shapes.indexOf(sel), 1); sel = null; changed(); redraw(); e.preventDefault(); }
+        if (e.key === 'Escape') { pts = []; box = null; sel.clear(); redraw(); }
+        else if ((e.key === 'Delete' || e.key === 'Backspace') && sel.size) { deleteSel(); e.preventDefault(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { selectAll(); e.preventDefault(); }
         else if (e.ctrlKey && e.key.toLowerCase() === 'z') { doUndo(); e.preventDefault(); } else if (e.ctrlKey && e.key.toLowerCase() === 'y') { doRedo(); e.preventDefault(); }
       }
     };
+    const selectAll = () => { setTool('select'); S.shapes.forEach((s) => sel.add(s)); redraw(); };
     window.addEventListener('keydown', JE._drawKey);
     window.addEventListener('keyup', (e) => { if (e.key === ' ') spaceDown = false; shiftDown = e.shiftKey; });
-    const doUndo = () => { if (!undo.length) return; redo.push(JSON.stringify(S.shapes)); S.shapes = JSON.parse(undo.pop()); sel = null; changed(); redraw(); };
-    const doRedo = () => { if (!redo.length) return; undo.push(JSON.stringify(S.shapes)); S.shapes = JSON.parse(redo.pop()); sel = null; changed(); redraw(); };
+    const doUndo = () => { if (!undo.length) return; redo.push(JSON.stringify(S.shapes)); S.shapes = JSON.parse(undo.pop()); sel.clear(); changed(); redraw(); };
+    const doRedo = () => { if (!redo.length) return; undo.push(JSON.stringify(S.shapes)); S.shapes = JSON.parse(redo.pop()); sel.clear(); changed(); redraw(); };
     const fit = () => { const b = bounds(S.shapes, S.textSize, S.underlay), z = Math.min(cv.cssW / (b.x2 - b.x1), cv.cssH / (b.y2 - b.y1)); S.view.z = z; S.view.ox = -b.x1 * z + (cv.cssW - (b.x2 - b.x1) * z) / 2; S.view.oy = b.y2 * z + (cv.cssH - (b.y2 - b.y1) * z) / 2; changed(); redraw(); };
 
     /* ---- toolbar ---- */
@@ -375,13 +432,13 @@
     const numIn = (key, w, min) => (inputs[key] = h('input', { type: 'number', step: 'any', value: S[key], min: min || 0, oninput: (e) => { S[key] = JE.num(e.target.value) || S[key]; changed(); redraw(); } }));
     const refreshInputs = () => Object.entries(inputs).forEach(([k, i]) => (i.value = S[k]));
     const chk = (label, key) => h('label', null, h('input', { type: 'checkbox', checked: S[key], onchange: (e) => { S[key] = e.target.checked; changed(); redraw(); } }), label);
-    const applySel = (k, v) => { S[k === 'c' ? 'color' : k === 'w' ? 'lw' : 'dash'] = v; if (sel) { sel[k] = v; changed(); } redraw(); };
+    const applySel = (k, v) => { S[k === 'c' ? 'color' : k === 'w' ? 'lw' : 'dash'] = v; if (sel.size) { sel.forEach((s) => (s[k] = v)); changed(); } redraw(); };
     const colorIn = h('input', { type: 'color', value: S.color, oninput: (e) => applySel('c', e.target.value) });
     const lwSel = JE.ui.select([['0.8', 'Thin'], ['1.5', 'Normal'], ['3', 'Thick'], ['5', 'Heavy (pipe)']], String(S.lw), (v) => applySel('w', +v));
     const dashSel = JE.ui.select([['solid', 'Solid'], ['dash', 'Dashed'], ['dashdot', 'Centre line']], S.dash, (v) => applySel('d', v));
     const symSel = JE.ui.select(Object.entries(SYMS).map(([k, v]) => [k, v[0]]), symKey, (v) => { symKey = v; setTool('sym'); });
-    const tools1 = h('div', { class: 'tools' }, Object.values(toolBtns), h('span', { class: 'sep' }), h('button', { class: 'btn sm', onclick: doUndo }, '↶ Undo'), h('button', { class: 'btn sm', onclick: doRedo }, '↷ Redo'), h('button', { class: 'btn sm', onclick: fit }, '⛶ Fit'),
-      h('button', { class: 'btn sm danger', onclick: () => { if (confirm('Delete everything on this drawing?')) { push(); S.shapes = []; sel = null; changed(); redraw(); } } }, 'Clear'));
+    const tools1 = h('div', { class: 'tools' }, Object.values(toolBtns), h('span', { class: 'sep' }), h('button', { class: 'btn sm', onclick: selectAll }, '▣ Select all'), h('button', { class: 'btn sm danger', onclick: deleteSel }, '🗑 Delete selected'), h('button', { class: 'btn sm', onclick: doUndo }, '↶ Undo'), h('button', { class: 'btn sm', onclick: doRedo }, '↷ Redo'), h('button', { class: 'btn sm', onclick: fit }, '⛶ Fit'),
+      h('button', { class: 'btn sm danger', onclick: () => { if (confirm('Delete everything on this drawing?')) { push(); S.shapes = []; sel.clear(); changed(); redraw(); } } }, 'Clear'));
     const tools2 = h('div', { class: 'tools' }, colorIn, lwSel, dashSel, h('span', { class: 'sep' }), h('label', null, 'Grid', numIn('grid', 60, 0)), chk('Show', 'showGrid'), chk('Snap grid', 'snap'), chk('Snap points', 'osnap'), chk('Ortho (Shift)', 'ortho'),
       h('span', { class: 'sep' }), h('label', null, 'Text ht', numIn('textSize', 60, 0)), h('label', null, 'Symbol', symSel), h('label', null, 'size', numIn('symSize', 60, 0)),
       h('label', null, 'Unit', inputs.unit = h('input', { type: 'text', value: S.unit, style: { width: '50px' }, oninput: (e) => { S.unit = e.target.value; changed(); redraw(); } })));
@@ -413,7 +470,7 @@
       const shapes = JE.imp.toShapes(r.prims, factor);
       if (mode === 'replace') { S.shapes = []; delete S.underlay; }
       S.shapes = S.shapes.concat(shapes);
-      sel = null; pts = [];
+      sel.clear(); pts = [];
       if (fresh) {
         const b = bounds(S.shapes, 0), ex = Math.max(b.x2 - b.x1, b.y2 - b.y1), th = shapes.filter((s) => s.t === 'text').map((s) => s.h).sort((a, c) => a - c);
         S.textSize = th.length ? th[th.length >> 1] : nice(ex / 80); S.symSize = nice(ex / 30); S.grid = nice(ex / 40);
